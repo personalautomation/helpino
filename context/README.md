@@ -10,13 +10,13 @@ This folder carries everything an executing session needs. Read in this order:
 6. [`interview.md`](interview.md) — the owner's answers in the confirmation interview.
 
 **The plan lives in GitHub issues, not in this folder:** <https://github.com/personalautomation/helpino/issues>.
-Start from the pilot epic [#1](https://github.com/personalautomation/helpino/issues/1): milestones (M0–M10) → `task` sub-issues (one PR each),
+Start from the pilot epic [#1](https://github.com/personalautomation/helpino/issues/1): each milestone (M0–M10) is one feature = one PR,
 ordered with "blocked by" links; `owner-action` = only the owner can do it; `decision` = open question.
 New tasks, changes of scope and open questions are recorded as issues, never as local files.
 
 Rules for the executing session:
 - Talk to the owner in **Russian**; write all repo content (docs, code, comments, commits, PRs) in **English**.
 - All decisions are confirmed (interview 2026-12-07). The owner feeds tasks (issues) one by one; do the given issue, ask only when blocked. The owner reviews the pilot as a whole at the end.
-- One branch + PR per `task` issue (English, `Closes #N`); keep issue state and dependencies up to date.
+- One branch + PR per milestone issue (English, `Closes #N`); keep issue state and dependencies up to date.
 - Facts marked `[VERIFY]` / ⚠️ must be checked against official sources before they reach users.
 - Do not register domains, create external accounts, or publish anything without the owner's explicit OK.
