@@ -1,0 +1,60 @@
+# English explanations of glossary/terms.yaml. Facts here are drafts until #20
+# verifies them against the sources in terms.yaml.
+
+nif: >-
+  Your tax number in Portugal (Número de Identificação Fiscal), nine digits. You need it to log in
+  to Portal das Finanças, and your clients give you theirs so you can put it on the documents you
+  issue.
+niss: >-
+  Your social security number (Número de Identificação de Segurança Social), eleven digits. It is
+  different from your NIF.
+senha-de-acesso: >-
+  The password for Portal das Finanças. You log in with your NIF and this password. If you lost it,
+  the portal can send a new one to your address by post.
+autoridade-tributaria: >-
+  The Portuguese tax authority, called "AT" or "Finanças". It runs Portal das Finanças.
+portal-das-financas: >-
+  The official website of the tax authority, where you issue faturas-recibo, see your tax situation
+  and file declarations.
+seguranca-social-direta: >-
+  The official website of Segurança Social (social security), where you file the quarterly
+  declaration and get the reference to pay your contributions.
+trabalhador-independente: >-
+  A self-employed person: you work for yourself and bill your clients, instead of being an employee
+  on a contract.
+inicio-de-atividade: >-
+  The declaration you file with Finanças when you start working for yourself. After it, you must
+  issue a document for every payment you receive.
+recibos-verdes: >-
+  The part of Portal das Finanças where self-employed people issue their invoices and receipts. The
+  name comes from the green paper receipts used in the past.
+fatura-recibo: >-
+  A document that is an invoice and a receipt at once: it says what service you provided and that
+  you were paid for it. You issue it on Portal das Finanças when a client pays you.
+adquirente: >-
+  The client who buys your service and pays you: the person or company the document is issued to.
+retencao-na-fonte: >-
+  Withholding tax: a company in Portugal that pays you may keep part of the amount and pay it to the
+  tax authority on your behalf. It counts towards your yearly IRS.
+irs: >-
+  The yearly income tax for people. What was withheld during the year is deducted from it.
+iva: >-
+  Value added tax, the Portuguese VAT. Unless you are exempt, you add it to the price of your
+  services and pay it to the tax authority.
+regime-de-isencao-art53: >-
+  The exemption from IVA for people with a small yearly turnover (article 53 of the IVA code). If you
+  are in it, you do not add IVA to your documents.
+declaracao-periodica-iva: >-
+  The declaration of IVA that people who are not exempt file every quarter (or every month), with
+  the IVA they charged and the IVA they paid.
+declaracao-trimestral: >-
+  The declaration you file with Segurança Social every three months, with what you earned. Your
+  monthly contributions are calculated from it.
+contribuicao: >-
+  The amount you pay to Segurança Social every month as a self-employed person.
+referencia-multibanco: >-
+  A payment reference (entity, reference and amount) that you can pay at an ATM or in your bank's
+  app.
+iban: >-
+  Your bank account number in the international format, starting with "PT50" for Portuguese
+  accounts.

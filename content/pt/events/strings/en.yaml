@@ -1,0 +1,24 @@
+payment_received:
+  title: I got paid
+  fields:
+    date:
+      question: When did you receive the money?
+    amount:
+      question: How much did you receive?
+      help: The amount that reached you, in euros.
+    category:
+      question: What was it for?
+      values:
+        services: A service I provided
+        goods: Goods I sold
+        rent: Rent
+        other: Something else
+    client_type:
+      question: Who paid you?
+      values:
+        company_pt: A company in Portugal
+        individual_pt: A person in Portugal
+        abroad_eu: Someone in another EU country
+        abroad_non_eu: Someone outside the EU
+    has_invoice:
+      question: Have you already issued a document for this payment?

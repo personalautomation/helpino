@@ -1,0 +1,13 @@
+schema_version: 2
+id: pt
+name: Portugal
+default_locale: pt-PT
+locales: [en, pt-PT, pt-BR, ru, uk]
+
+portals:
+  at:
+    name: Portal das Finanças
+    url: https://www.portaldasfinancas.gov.pt/
+  ss:
+    name: Segurança Social Direta
+    url: https://app.seg-social.pt/ # [VERIFY] exact entry page

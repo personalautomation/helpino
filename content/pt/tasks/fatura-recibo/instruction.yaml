@@ -1,0 +1,257 @@
+# The English draft of the fatura-recibo guide (M1). The portal flow is written
+# as best known and every label is [VERIFY]: the owner checks it on the real
+# portal while taking the screenshots (#15), and #20 verifies the facts.
+# Screenshots are placeholder cards until then; content/pt/shot-list.md lists them.
+
+task: pt.fatura-recibo
+version: 1
+portal: at
+estimated_minutes: 10
+
+before_you_start:
+  - id: have-login
+  - id: have-client-nif
+  - id: have-amount
+  - id: know-iva-regime
+
+steps:
+  - id: open-portal
+    kind: navigate
+    url: https://www.portaldasfinancas.gov.pt/
+    ui_label_pt: Iniciar Sessão # [VERIFY]
+    checkpoint: true
+    glossary: [portal-das-financas]
+    screenshot:
+      file: media/open-portal.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S01
+      page: Portal das Finanças home page
+      capture: The home page as it opens, logged out, with the "Iniciar Sessão" button at the top right.
+      mask: Nothing personal is on this page; crop away browser tabs and bookmarks.
+
+  - id: log-in
+    kind: fill
+    ui_label_pt: Autenticar # [VERIFY]
+    checkpoint: true
+    glossary: [nif, senha-de-acesso]
+    branches:
+      - id: forgot-password
+      - id: asks-for-sms-code
+    screenshot:
+      file: media/log-in.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S02
+      page: Autenticação de Contribuinte (login page), tab "NIF"
+      capture: The login form with the NIF tab open, the "Nº de Contribuinte" and "Senha" fields empty and the "Autenticar" button.
+      mask: Leave the fields empty, so there is nothing to mask.
+
+  - id: open-services
+    kind: click
+    ui_label_pt: Serviços # [VERIFY]
+    checkpoint: true
+    screenshot:
+      file: media/open-services.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S03
+      page: Portal das Finanças home page, logged in
+      capture: The page right after logging in, with the "Serviços" menu at the top opened.
+      mask: Your name and NIF in the page header.
+
+  - id: open-recibos-verdes
+    kind: click
+    ui_label_pt: Faturas e Recibos Verdes # [VERIFY]
+    checkpoint: true
+    glossary: [recibos-verdes]
+    screenshot:
+      file: media/open-recibos-verdes.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S04
+      page: Serviços menu
+      capture: The "Serviços" menu with "Faturas e Recibos Verdes" visible, ideally with the pointer on it.
+      mask: Your name and NIF in the page header.
+
+  - id: open-issue-form
+    kind: click
+    ui_label_pt: Emitir # [VERIFY]
+    checkpoint: true
+    screenshot:
+      file: media/open-issue-form.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S05
+      page: Faturas e Recibos Verdes
+      capture: The Faturas e Recibos Verdes page with the "Emitir" option for issuing a new document.
+      mask: Your name and NIF in the page header; any list of your past documents.
+
+  - id: choose-document-type
+    kind: choose
+    ui_label_pt: Fatura-Recibo # [VERIFY]
+    checkpoint: true
+    glossary: [fatura-recibo]
+    sources: [at-faturas-recibos-verdes]
+    screenshot:
+      file: media/choose-document-type.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S06
+      page: Emitir (choice of document type)
+      capture: The choice of document type (Fatura, Fatura-Recibo, Recibo) with "Fatura-Recibo" selected.
+      mask: Your name and NIF in the page header.
+
+  - id: service-date
+    kind: fill
+    ui_label_pt: Data da prestação do serviço # [VERIFY]
+    screenshot:
+      file: media/service-date.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S07
+      page: Emissão de Fatura-Recibo form, top
+      capture: The top of the form with the date field of the service filled in with an example date.
+      mask: Your name, NIF and address in the issuer block.
+
+  - id: client-country
+    kind: choose
+    ui_label_pt: País do adquirente # [VERIFY]
+    glossary: [adquirente]
+    branches:
+      - id: client-abroad
+    screenshot:
+      file: media/client-country.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S08
+      page: Emissão de Fatura-Recibo form, client block
+      capture: The client block with the country list showing "PORTUGAL" selected.
+      mask: Your name, NIF and address in the issuer block.
+
+  - id: client-nif
+    kind: fill
+    ui_label_pt: NIF do adquirente # [VERIFY]
+    checkpoint: true
+    glossary: [nif]
+    sources: [at-faturas-recibos-verdes]
+    branches:
+      - id: name-does-not-appear
+      - id: client-has-no-nif
+    screenshot:
+      file: media/client-nif.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S09
+      page: Emissão de Fatura-Recibo form, client block
+      capture: The client NIF typed in (the fake NIF from the masking rules) and the client's name filled in by the portal underneath.
+      mask: Your name, NIF and address in the issuer block. Type the fake NIF, never a real client's.
+
+  - id: description
+    kind: fill
+    ui_label_pt: Descrição # [VERIFY]
+    screenshot:
+      file: media/description.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S10
+      page: Emissão de Fatura-Recibo form, service block
+      capture: The description field with a short example such as "Web design services, March".
+      mask: Your name, NIF and address in the issuer block; client details.
+
+  - id: amount
+    kind: fill
+    ui_label_pt: Valor base # [VERIFY]
+    screenshot:
+      file: media/amount.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S11
+      page: Emissão de Fatura-Recibo form, values block
+      capture: The base value field with an example amount such as 600,00.
+      mask: Client details; real amounts if you used one.
+
+  - id: iva-regime
+    kind: choose
+    ui_label_pt: Regime de IVA # [VERIFY]
+    checkpoint: true
+    glossary: [iva, regime-de-isencao-art53]
+    sources: [civa-art53]
+    variants:
+      - id: art53
+        when: { "==": [{ "var": "profile.iva_regime" }, "art53"] }
+    screenshot:
+      file: media/iva-regime.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S12
+      page: Emissão de Fatura-Recibo form, IVA block
+      capture: The IVA regime list open, showing the exemption under article 53 and the normal regime with its rate.
+      mask: Client details; real amounts if you used one.
+
+  - id: irs-withholding
+    kind: choose
+    ui_label_pt: Retenção na fonte de IRS # [VERIFY]
+    glossary: [retencao-na-fonte, irs]
+    sources: [cirs-withholding]
+    variants:
+      - id: company-pt
+        when: { "==": [{ "var": "event.client_type" }, "company_pt"] }
+      - id: individual
+        when: { "==": [{ "var": "event.client_type" }, "individual_pt"] }
+      - id: abroad
+        when: { "in": [{ "var": "event.client_type" }, ["abroad_eu", "abroad_non_eu"]] }
+    screenshot:
+      file: media/irs-withholding.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S13
+      page: Emissão de Fatura-Recibo form, IRS block
+      capture: The IRS withholding list open, showing the "with withholding" and the "without withholding" options.
+      mask: Client details; real amounts if you used one.
+
+  - id: press-issue
+    kind: click
+    ui_label_pt: Emitir # [VERIFY]
+    checkpoint: true
+    screenshot:
+      file: media/press-issue.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S14
+      page: Emissão de Fatura-Recibo form, bottom
+      capture: The bottom of the filled-in form with the totals and the "Emitir" button.
+      mask: Client details; real amounts if you used one.
+
+  - id: review-preview
+    kind: check
+    checkpoint: true
+    screenshot:
+      file: media/review-preview.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S15
+      page: Preview of the document (before it is issued)
+      capture: The preview of the whole document before confirming, with client, description, amount, IVA and withholding visible.
+      mask: Your name, NIF and address; client details; real amounts if you used one.
+
+  - id: confirm-issue
+    kind: click
+    ui_label_pt: Confirmar # [VERIFY]
+    checkpoint: true
+    screenshot:
+      file: media/confirm-issue.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S16
+      page: Confirmation after issuing
+      capture: The message that the document was issued, with its number.
+      mask: Your name and NIF in the page header.
+
+  - id: download-pdf
+    kind: download
+    ui_label_pt: Obter PDF # [VERIFY]
+    checkpoint: true
+    branches:
+      - id: send-to-client
+    screenshot:
+      file: media/download-pdf.svg
+      status: placeholder
+      shot: pt.fatura-recibo/S17
+      page: The issued document
+      capture: The issued document with the button to get the PDF (and, if present, the one to send it by email).
+      mask: Your name, NIF and address; client details; real amounts if you used one.
+
+  - id: done
+    kind: check
+    completes_with: issued
+
+stuck_options:
+  - show_again
+  - help_with_ai
+  - screen_looks_different
+  - ask_community

@@ -1,0 +1,61 @@
+id: pt.fatura-recibo
+country: pt
+version: 1
+status: unverified # every fact below is a draft until #20 verifies it
+verified_on: null
+verified_by: []
+
+applies_when:
+  "==": [{ "var": "profile.independent_activity" }, true]
+
+trigger:
+  event: payment_received
+  when: { "==": [{ "var": "event.has_invoice" }, false] }
+
+due:
+  rule: pt.fatura-recibo.due # [VERIFY] written in M2 (#5)
+
+states:
+  - id: todo
+  - id: in_progress
+  - id: done
+    terminal: true
+  - id: delegated
+    terminal: true
+  - id: dismissed
+    terminal: true
+
+actions:
+  - id: guide_me
+    opens: instruction
+    sets: in_progress
+  - id: issued
+    sets: done
+  - id: client_issued_it # client self-billing (autofaturação) [VERIFY]
+    sets: done
+  - id: accountant_does_it
+    sets: delegated
+    remember: true
+  - id: not_needed
+    sets: dismissed
+
+reminders:
+  - before: P3D
+  - before: P1D
+  - on_due: true
+  - after: P1D
+    repeat: P2D
+
+sources:
+  - id: at-portal
+    url: https://www.portaldasfinancas.gov.pt/
+    checked_on: null
+  - id: at-faturas-recibos-verdes
+    url: https://info.portaldasfinancas.gov.pt/ # [VERIFY] exact help page for Faturas e Recibos Verdes
+    checked_on: null
+  - id: civa-art53
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/codigo-do-iva-indice.aspx # [VERIFY] article 53
+    checked_on: null
+  - id: cirs-withholding
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/codigo-do-irs-indice.aspx # [VERIFY] articles 101 and 101-B
+    checked_on: null
