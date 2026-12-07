@@ -1,4 +1,4 @@
-# Rules format (draft v0.1)
+# Rules format (v0.2)
 
 How Helpino turns **life events** recorded by the user into **obligations, running totals and
 deadlines** — on the user's device, with deterministic code and no AI.
@@ -40,8 +40,24 @@ fields:
   has_invoice:   { type: boolean, default: false }
 ```
 
+A field's `type` is one of `date`, `money` (needs `currency`), `enum` (needs `values`), `boolean`,
+`string` or `number`; `default` must be one of an enum's `values`. The file name is the event id.
+
 The user-facing form asks simple questions ("Who paid you?" → *A company in Portugal / A person
-in Portugal / Someone abroad*), never field names.
+in Portugal / Someone abroad*), never field names. They live in `events/strings/<locale>.yaml`:
+
+```yaml
+payment_received:
+  title: I got paid
+  fields:
+    client_type:
+      question: Who paid you?
+      help: …                     # optional
+      values:
+        company_pt: A company in Portugal
+```
+
+English needs the title, every field's question and every enum value's label.
 
 ## 3. Rule files
 
@@ -117,6 +133,12 @@ alerts:
 ```
 
 Alert and task texts live in `strings/<lang>.yaml` next to the rule, like instructions.
+
+What `content:check` enforces (M1; JsonLogic expressions stay opaque until the engine, M2): the
+rule schema; `id` starting with the country; `tax_year` matching the folder; every
+`params[*].source` declared in the rule's own `sources`; `on_event` naming an existing event and
+only its fields; `schedules[*].task` and `alerts[*].creates_task` naming existing tasks.
+`*.test.yaml` files belong to the engine and are skipped.
 
 ## 4. Custom JsonLogic operations
 
