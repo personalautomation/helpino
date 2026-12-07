@@ -14,7 +14,8 @@ function countFromEnv(name: string, fallback: number): number {
 
 // Next 16 allows one dev server per app directory and records it in .next/dev/lock.
 // A second `next dev` exits at once, so locally the running one is tested instead,
-// whatever port it listens on.
+// whatever port it listens on. The lock's shape is Next's own, not documented: if it
+// changes, this finds nothing and the config falls back to starting `pnpm dev`.
 function runningDevServerUrl(): string | undefined {
   try {
     const lock = JSON.parse(readFileSync(join(import.meta.dirname, ".next/dev/lock"), "utf8")) as {
