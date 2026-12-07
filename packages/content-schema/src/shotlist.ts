@@ -25,7 +25,7 @@ export function collectShots(country: CountryContent): ShotEntry[] {
     if (!task.instruction?.valid) continue;
     const english = task.strings.get(SOURCE_LOCALE);
     const strings = english?.valid ? flattenStrings(english.file.data) : new Map<string, string>();
-    const taskId = `${country.id}.${task.folder}`;
+    const taskId = task.id;
     for (const step of task.instruction.file.data.steps) {
       if (!step.screenshot) continue;
       shots.push({

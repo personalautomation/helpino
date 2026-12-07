@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { at, Findings } from "./findings.ts";
+import { at, Findings, type Where } from "./findings.ts";
 import { isPilotLocale, SOURCE_LOCALE } from "./index.ts";
 import {
   loadContent,
@@ -11,18 +11,26 @@ import {
 } from "./load.ts";
 import { renderShotList, SHOT_LIST } from "./shotlist.ts";
 import type { DataPath, YamlFile } from "./source-file.ts";
-import { classifyTranslation, flattenStrings, icuArguments } from "./strings.ts";
+import { classifyTranslation, flattenStrings, icuArguments, META_KEYS } from "./strings.ts";
 import {
   SCREEN_CHANGING_KINDS,
   type EventFile,
   type InstructionFile,
-  type Step,
+  type Screenshot,
   type StringsFile,
   type TaskFile,
 } from "./types.ts";
 
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
+
+/** The English keys a strings file must hold (with the error if one is missing), and those it may hold. */
+interface KeySpec {
+  required: Map<string, { message: string; where: Where }>;
+  optional: Set<string>;
+  /** Keys under these prefixes belong to a file that broke its schema: not reported as unknown. */
+  unchecked?: string[];
+}
 
 export interface Summary {
   countries: string[];
@@ -54,9 +62,7 @@ export function checkContent(root: string): CheckResult {
     placeholders: 0,
   };
   const taskIds = new Set(
-    content.countries.flatMap((country) =>
-      country.tasks.map((task) => `${country.id}.${task.folder}`),
-    ),
+    content.countries.flatMap((country) => country.tasks.map((task) => task.id)),
   );
   for (const country of content.countries) {
     new CountryChecker(root, country, taskIds, findings, summary).run();
@@ -69,7 +75,6 @@ class CountryChecker {
   private readonly shots = new Map<string, string>();
   private readonly ruleIds: Set<string>;
   private placeholders = 0;
-  private verifyMarkers = 0;
 
   private readonly root: string;
   private readonly country: CountryContent;
@@ -101,23 +106,20 @@ class CountryChecker {
     this.checkEvents();
     for (const task of country.tasks) this.checkTask(task);
     this.checkRules();
-    this.checkFakeIdentifiers();
+    const verifyMarkers = this.scanText();
     // The shot list is generated from valid content only: fix the rest first.
     const prefix = `${country.dir}/`;
     if (!findings.errors.some((error) => error.file?.startsWith(prefix))) this.checkShotList();
 
-    for (const file of this.allFiles()) {
-      this.verifyMarkers += file.text.match(/\[VERIFY\]/g)?.length ?? 0;
-    }
     if (this.placeholders > 0) {
       findings.warning(
         `${this.placeholders} placeholder screenshot(s) still to replace with real ones (see ${country.dir}/${SHOT_LIST})`,
         { file: country.dir },
       );
     }
-    if (this.verifyMarkers > 0) {
+    if (verifyMarkers > 0) {
       findings.warning(
-        `${this.verifyMarkers} fact(s) marked [VERIFY] still to check against official sources`,
+        `${verifyMarkers} fact(s) marked [VERIFY] still to check against official sources`,
         { file: country.dir },
       );
     }
@@ -182,17 +184,18 @@ class CountryChecker {
       if (term.example) this.examples.add(term.example);
     }
 
-    const required = new Set(Object.keys(file.data.terms));
-    this.checkEnglishAndTranslations(country.glossaryStrings, `${country.dir}/glossary`, {
-      required: (key) => {
-        if (!required.has(key)) return undefined;
-        return {
+    const required = new Map(
+      Object.keys(file.data.terms).map((key) => [
+        key,
+        {
           message: `glossary term "${key}" has no English explanation`,
           where: at(file, ["terms", key], { key: true }),
-        };
-      },
-      allowed: (key) => required.has(key),
-      requiredKeys: [...required],
+        },
+      ]),
+    );
+    this.checkEnglishAndTranslations(country.glossaryStrings, `${country.dir}/glossary`, {
+      required,
+      optional: new Set(),
     });
   }
 
@@ -200,29 +203,30 @@ class CountryChecker {
 
   private checkEvents(): void {
     const { country, findings } = this;
-    const required: { key: string; message: string; where: ReturnType<typeof at> }[] = [];
-    const optional = new Set<string>();
+    const keys: KeySpec = { required: new Map(), optional: new Set(), unchecked: [] };
     for (const [name, event] of country.events) {
-      if (!event.valid) continue;
-      const { file, data } = { file: event.file, data: event.file.data };
+      if (!event.valid) {
+        // It cannot say which strings it needs: leave its keys alone.
+        keys.unchecked?.push(`${name}.`);
+        continue;
+      }
+      const { file } = event;
+      const { data } = file;
       if (data.id !== name) {
         findings.error(`id "${data.id}" must equal the file name "${name}"`, at(file, ["id"]));
       }
-      required.push({
-        key: `${data.id}.title`,
+      keys.required.set(`${data.id}.title`, {
         message: `event "${data.id}" has no English title`,
         where: at(file, ["id"]),
       });
       for (const [field, spec] of Object.entries(data.fields)) {
-        required.push({
-          key: `${data.id}.fields.${field}.question`,
+        keys.required.set(`${data.id}.fields.${field}.question`, {
           message: `event "${data.id}" field "${field}" has no English question`,
           where: at(file, ["fields", field], { key: true }),
         });
-        optional.add(`${data.id}.fields.${field}.help`);
+        keys.optional.add(`${data.id}.fields.${field}.help`);
         for (const value of spec.values ?? []) {
-          required.push({
-            key: `${data.id}.fields.${field}.values.${value}`,
+          keys.required.set(`${data.id}.fields.${field}.values.${value}`, {
             message: `event "${data.id}" field "${field}" value "${value}" has no English label`,
             where: at(file, ["fields", field, "values"]),
           });
@@ -239,22 +243,15 @@ class CountryChecker {
         }
       }
     }
-    // An event that broke its schema cannot say which strings it needs.
-    if (country.events.size === 0 || [...country.events.values()].some((event) => !event.valid))
-      return;
-    const byKey = new Map(required.map((entry) => [entry.key, entry]));
-    this.checkEnglishAndTranslations(country.eventStrings, `${country.dir}/events/strings`, {
-      required: (key) => byKey.get(key),
-      allowed: (key) => byKey.has(key) || optional.has(key),
-      requiredKeys: [...byKey.keys()],
-    });
+    if (country.events.size === 0) return;
+    this.checkEnglishAndTranslations(country.eventStrings, `${country.dir}/events/strings`, keys);
   }
 
   // --- tasks --------------------------------------------------------------
 
   private checkTask(task: TaskContent): void {
     const { country, findings } = this;
-    const id = `${country.id}.${task.folder}`;
+    const { id } = task;
     for (const [name, loaded] of [
       ["task.yaml", task.task],
       ["instruction.yaml", task.instruction],
@@ -300,7 +297,7 @@ class CountryChecker {
     if (!instruction) return;
     this.checkInstruction(task, id, instruction, actions, sources);
     const english = task.strings.get(SOURCE_LOCALE);
-    if (english?.valid) this.checkTaskStrings(task, id, taskFile, instruction);
+    if (english?.valid) this.checkTaskStrings(task, id, taskFile, instruction, english.file);
   }
 
   private checkTrigger(file: YamlFile<TaskFile>, data: TaskFile): void {
@@ -414,7 +411,17 @@ class CountryChecker {
           at(file, [...path, "kind"]),
         );
       }
-      if (step.screenshot) this.checkScreenshot(task, taskId, file, step, index, files);
+      if (step.screenshot) {
+        this.checkScreenshot(
+          task,
+          taskId,
+          file,
+          step.id,
+          step.screenshot,
+          [...path, "screenshot"],
+          files,
+        );
+      }
     });
   }
 
@@ -422,15 +429,13 @@ class CountryChecker {
     task: TaskContent,
     taskId: string,
     file: YamlFile<InstructionFile>,
-    step: Step,
-    index: number,
+    stepId: string,
+    shot: Screenshot,
+    path: DataPath,
     files: Map<string, string>,
   ): void {
-    const shot = step.screenshot;
-    if (!shot) return;
     const { findings } = this;
-    const path = ["steps", index, "screenshot"] as const;
-    const name = `step "${step.id}"`;
+    const name = `step "${stepId}"`;
     if (shot.status === "placeholder") this.placeholders += 1;
 
     if (!shot.shot.startsWith(`${taskId}/`)) {
@@ -442,7 +447,7 @@ class CountryChecker {
     const seen = this.shots.get(shot.shot);
     if (seen)
       findings.error(`shot "${shot.shot}" is already used by ${seen}`, at(file, [...path, "shot"]));
-    else this.shots.set(shot.shot, `${taskId} step "${step.id}"`);
+    else this.shots.set(shot.shot, `${taskId} ${name}`);
 
     const other = files.get(shot.file);
     if (other) {
@@ -450,7 +455,7 @@ class CountryChecker {
         `${name} reuses ${shot.file} of step "${other}": each step has its own`,
         at(file, [...path, "file"]),
       );
-    } else files.set(shot.file, step.id);
+    } else files.set(shot.file, stepId);
 
     const isSvg = shot.file.endsWith(".svg");
     if (shot.status === "placeholder" && !isSvg) {
@@ -481,10 +486,11 @@ class CountryChecker {
     taskId: string,
     taskFile: YamlFile<TaskFile>,
     instruction: YamlFile<InstructionFile>,
+    english: YamlFile<StringsFile>,
   ): void {
-    const required = new Map<string, { message: string; where: ReturnType<typeof at> }>();
+    const required: KeySpec["required"] = new Map();
     const optional = new Set<string>(["task.description"]);
-    const need = (key: string, message: string, where: ReturnType<typeof at>) =>
+    const need = (key: string, message: string, where: Where) =>
       required.set(key, { message: `task ${taskId}: ${message}`, where });
 
     need("task.title", "no English title (task.title)", at(taskFile, ["id"]));
@@ -545,16 +551,10 @@ class CountryChecker {
       }
     });
 
-    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, {
-      required: (key) => required.get(key),
-      allowed: (key) => required.has(key) || optional.has(key),
-      requiredKeys: [...required.keys()],
-    });
+    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, { required, optional });
 
     // A variant must change something; ICU arguments must exist for their step.
-    const english = task.strings.get(SOURCE_LOCALE);
-    if (!english?.valid) return;
-    const flat = flattenStrings(english.file.data);
+    const flat = flattenStrings(english.data);
     data.steps.forEach((step, index) => {
       for (const variant of step.variants ?? []) {
         const prefix = `steps.${step.id}.variants.${variant.id}.`;
@@ -572,7 +572,7 @@ class CountryChecker {
           if (!allowedArgs.has(argument)) {
             this.findings.error(
               `task ${taskId}: {${argument}} in ${key} is not defined for step "${step.id}"${argument === "ui_label" ? " (it has no ui_label_pt)" : ""}`,
-              at(english.file, key.split(".")),
+              at(english, key.split(".")),
             );
           }
         }
@@ -650,34 +650,28 @@ class CountryChecker {
   private checkEnglishAndTranslations(
     strings: Map<string, Loaded<StringsFile>>,
     dir: string,
-    spec: {
-      required: (key: string) => { message: string; where: ReturnType<typeof at> } | undefined;
-      allowed: (key: string) => boolean;
-      requiredKeys: string[];
-    },
+    spec: KeySpec,
   ): void {
     const { findings } = this;
     const english = strings.get(SOURCE_LOCALE);
     if (!english) {
-      if (spec.requiredKeys.length > 0)
+      if (spec.required.size > 0)
         findings.error(`missing ${dir}/${SOURCE_LOCALE}.yaml`, { file: dir });
       return;
     }
     if (!english.valid) return;
     const file = english.file;
-    for (const key of ["_meta", "_hashes"]) {
+    for (const key of META_KEYS) {
       if (key in file.data)
         findings.error(`English is the source: it has no ${key}`, at(file, [key], { key: true }));
     }
     const flat = flattenStrings(file.data);
-    for (const key of spec.requiredKeys) {
-      if (!flat.has(key)) {
-        const missing = spec.required(key);
-        if (missing) findings.error(missing.message, missing.where);
-      }
+    for (const [key, missing] of spec.required) {
+      if (!flat.has(key)) findings.error(missing.message, missing.where);
     }
     for (const key of flat.keys()) {
-      if (!spec.allowed(key)) {
+      const known = spec.required.has(key) || spec.optional.has(key);
+      if (!known && !spec.unchecked?.some((prefix) => key.startsWith(prefix))) {
         findings.error(
           `unknown key ${key}: nothing in the content uses it`,
           at(file, key.split("."), { key: true }),
@@ -730,9 +724,15 @@ class CountryChecker {
     return ids;
   }
 
-  /** Every 9- or 11-digit number in content must be a fake example from the glossary (no real NIF/NISS). */
-  private checkFakeIdentifiers(): void {
+  /**
+   * One pass over the text of every file: every 9- or 11-digit number must be
+   * a fake example from the glossary (no real NIF/NISS). Returns the number of
+   * [VERIFY] markers.
+   */
+  private scanText(): number {
+    let verifyMarkers = 0;
     for (const file of this.allFiles()) {
+      verifyMarkers += file.text.match(/\[VERIFY\]/g)?.length ?? 0;
       file.text.split("\n").forEach((line, index) => {
         for (const match of line.matchAll(/(?<![\d.,])(\d{9}|\d{11})(?![\d.,])/g)) {
           const number = match[1] ?? "";
@@ -745,6 +745,7 @@ class CountryChecker {
         }
       });
     }
+    return verifyMarkers;
   }
 
   private checkShotList(): void {

@@ -19,9 +19,9 @@ export const SCHEMA_KINDS = [
 
 export type SchemaKind = (typeof SCHEMA_KINDS)[number];
 
-let validators: Map<SchemaKind, ValidateFunction> | undefined;
+let validators: Record<SchemaKind, ValidateFunction> | undefined;
 
-function getValidators(): Map<SchemaKind, ValidateFunction> {
+function getValidators(): Record<SchemaKind, ValidateFunction> {
   if (validators) return validators;
   const ajv = new Ajv2020({
     allErrors: true,
@@ -35,13 +35,13 @@ function getValidators(): Map<SchemaKind, ValidateFunction> {
   for (const file of readdirSync(SCHEMA_DIR).filter((name) => name.endsWith(".json"))) {
     ajv.addSchema(JSON.parse(readFileSync(join(SCHEMA_DIR, file), "utf8")));
   }
-  validators = new Map(
+  validators = Object.fromEntries(
     SCHEMA_KINDS.map((kind) => {
       const validate = ajv.getSchema(`https://helpino.invalid/schemas/${kind}.json`);
       if (!validate) throw new Error(`Schema ${kind}.json is missing from ${SCHEMA_DIR}`);
       return [kind, validate];
     }),
-  );
+  ) as Record<SchemaKind, ValidateFunction>;
   return validators;
 }
 
@@ -52,12 +52,11 @@ export function validateFile(file: YamlFile, kind: SchemaKind, findings: Finding
   }
   if (file.parseErrors.length > 0) return false;
 
-  const validate = getValidators().get(kind);
-  if (!validate) throw new Error(`No schema for ${kind}`);
+  const validate = getValidators()[kind];
   if (validate(file.data)) return true;
 
   for (const error of relevantErrors(validate.errors ?? [])) {
-    const { path, message, key } = describe(error);
+    const { path, message, key = false } = describe(error);
     findings.error(message, at(file, path, { key }));
   }
   return false;
@@ -77,7 +76,7 @@ function relevantErrors(errors: ErrorObject[]): ErrorObject[] {
   return [...unique.values()];
 }
 
-function describe(error: ErrorObject): { path: DataPath; message: string; key: boolean } {
+function describe(error: ErrorObject): { path: DataPath; message: string; key?: boolean } {
   const path: (string | number)[] = error.instancePath
     .split("/")
     .slice(1)
@@ -96,17 +95,15 @@ function describe(error: ErrorObject): { path: DataPath; message: string; key: b
       return {
         path,
         message: `${where}: missing required property "${String(params["missingProperty"])}"`,
-        key: false,
       };
     case "enum": {
       const allowed = (params["allowedValues"] as unknown[]).map(String).join(", ");
-      return { path, message: `${where}: must be one of ${allowed}${got}`, key: false };
+      return { path, message: `${where}: must be one of ${allowed}${got}` };
     }
     case "const":
       return {
         path,
         message: `${where}: must be ${JSON.stringify(params["allowedValue"])}${got}`,
-        key: false,
       };
     case "propertyNames":
       return {
@@ -118,17 +115,15 @@ function describe(error: ErrorObject): { path: DataPath; message: string; key: b
       return {
         path,
         message: `${where}: ${JSON.stringify(error.data)} does not match the expected format ${String(params["pattern"])}`,
-        key: false,
       };
     case "not": {
       const together = (error.schema as { required?: string[] } | undefined)?.required;
       return {
         path,
         message: `${where}: ${together ? together.join(" and ") : "these properties"} cannot be used together`,
-        key: false,
       };
     }
     default:
-      return { path, message: `${where}: ${error.message ?? "is invalid"}${got}`, key: false };
+      return { path, message: `${where}: ${error.message ?? "is invalid"}${got}` };
   }
 }

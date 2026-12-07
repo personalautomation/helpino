@@ -2,11 +2,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Content, CountryContent, Loaded } from "./load.ts";
 import { SOURCE_LOCALE } from "./index.ts";
-import { classifyTranslation } from "./strings.ts";
+import { classifyTranslation, META_KEYS } from "./strings.ts";
 import type { InstructionFile, StringsFile, TranslationMeta } from "./types.ts";
 
 /** Where `content:build` writes the bundles, relative to the repository root. Not committed. */
-export const BUILD_DIR = join("build", "content");
+export const BUILD_DIR = "build/content";
 
 /**
  * One country's content as the app reads it (M3). Built only from content
@@ -92,14 +92,14 @@ export function writeBundles(content: Content): string[] {
   const dir = join(content.root, BUILD_DIR);
   mkdirSync(dir, { recursive: true });
   return content.countries.map((country) => {
-    const path = join(BUILD_DIR, `${country.id}.json`);
+    const path = `${BUILD_DIR}/${country.id}.json`;
     writeFileSync(join(content.root, path), stableJson(buildCountryBundle(country)));
-    return path.split("\\").join("/");
+    return path;
   });
 }
 
 function withoutMeta(strings: StringsFile): StringsFile {
-  return Object.fromEntries(Object.entries(strings).filter(([key]) => !key.startsWith("_")));
+  return Object.fromEntries(Object.entries(strings).filter(([key]) => !META_KEYS.has(key)));
 }
 
 /** Screenshot files become relative to `content/` (`pt/tasks/fatura-recibo/media/step-01.svg`). */

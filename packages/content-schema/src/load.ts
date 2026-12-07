@@ -23,8 +23,10 @@ export interface Loaded<T> {
 }
 
 export interface TaskContent {
-  /** The task's folder name; the task id is `<country>.<folder>`. */
+  /** The task's folder name. */
   folder: string;
+  /** The task id it must have: `<country>.<folder>`. */
+  id: string;
   /** Path of the task folder relative to the repository root. */
   dir: string;
   task?: Loaded<TaskFile>;
@@ -44,7 +46,7 @@ export interface CountryContent {
   eventStrings: Map<string, Loaded<StringsFile>>;
   tasks: TaskContent[];
   rules: Loaded<RuleFile>[];
-  /** Rule-folder strings, by `<year>/<locale>`. Checked against their schema only, until M2. */
+  /** Rule-folder strings. Checked against their schema only, until M2. */
   ruleStrings: Loaded<StringsFile>[];
 }
 
@@ -122,7 +124,12 @@ export function loadContent(root: string, findings: Findings): Content {
             unknown(taskDir);
             continue;
           }
-          const task: TaskContent = { folder, dir: rel(taskDir), strings: new Map() };
+          const task: TaskContent = {
+            folder,
+            id: `${id}.${folder}`,
+            dir: rel(taskDir),
+            strings: new Map(),
+          };
           country.tasks.push(task);
           for (const entry of list(taskDir)) {
             const file = join(taskDir, entry);

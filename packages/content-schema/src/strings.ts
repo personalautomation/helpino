@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { StringsFile } from "./types.ts";
 
 /** Keys of a strings file that are metadata, not text. */
-const META_KEYS = new Set(["_meta", "_hashes"]);
+export const META_KEYS = new Set(["_meta", "_hashes"]);
 
 /** Flattens nested texts into `steps.open-portal.title → text`, skipping metadata. */
 export function flattenStrings(strings: StringsFile, prefix = ""): Map<string, string> {
