@@ -1,0 +1,24 @@
+{
+  "$comment": "Non-secret facts per environment (pattern from the agora project). Keys live in the gitignored .env.<name> files and in Vercel's env settings: Production → prod, Preview → preview, Development → dev. dev and preview share one Supabase project.",
+  "prod": {
+    "supabaseRef": "vtoqvhpvjitsljhbdyvc",
+    "supabaseUrl": "https://vtoqvhpvjitsljhbdyvc.supabase.co",
+    "vercelTarget": "production",
+    "siteUrl": null,
+    "confirm": true
+  },
+  "preview": {
+    "supabaseRef": "kiomubbjaxkpeprnekjx",
+    "supabaseUrl": "https://kiomubbjaxkpeprnekjx.supabase.co",
+    "vercelTarget": "preview",
+    "siteUrl": null,
+    "confirm": false
+  },
+  "dev": {
+    "supabaseRef": "kiomubbjaxkpeprnekjx",
+    "supabaseUrl": "https://kiomubbjaxkpeprnekjx.supabase.co",
+    "vercelTarget": "development",
+    "siteUrl": "http://localhost:3000",
+    "confirm": false
+  }
+}

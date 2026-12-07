@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# builds
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# tests
+playwright-report/
+test-results-report/
+test-results/
+blob-report/
+coverage/
+
+# env and secrets: only templates are committed
+.env*
+!.env.example
+/.secrets/
+.vercel/
+supabase/.temp/
+
+# sclaude's per-machine state
+.sclaude/local/
+
+# local notes
+CLAUDE.local.md
+.DS_Store

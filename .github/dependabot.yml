@@ -1,0 +1,34 @@
+# Dependency updates as pull requests; every one runs checks.yml.
+# Pattern and pins from the agora project.
+version: 2
+
+updates:
+  # Minor and patch as one weekly pull request; majors arrive one by one,
+  # because a grouped major cannot be reviewed as a whole.
+  - package-ecosystem: npm # also covers pnpm lockfiles
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # Held back because eslint-config-next vendors plugins that refuse them:
+    # eslint 10 (eslint-plugin-react peers stop at ^9.7) and typescript 7
+    # (typescript-eslint supports <6.1). Lift when a `next` release brings a
+    # compatible eslint-config-next; checks.yml tells whether the lift worked.
+    ignore:
+      - dependency-name: eslint
+        versions: ["10.x"]
+      - dependency-name: "@eslint/js"
+        versions: ["10.x"]
+      - dependency-name: typescript
+        versions: ["7.x"]
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
