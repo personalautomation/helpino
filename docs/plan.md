@@ -79,52 +79,11 @@ Core API (REST/OpenAPI) + static markdown (/i/<id>/<step>.<lang>.md, llms.txt)
 Supabase (optional, later): sync of task states, opt-in E2E-encrypted backup, feedback
 ```
 
-## 5. Phases
+## 5. Plan and phases
 
-> **Superseded for the pilot by [`../context/pilot-milestones.md`](../context/pilot-milestones.md)**
-> (interview 2026-12-07: vault, all AI integrations, Telegram and web push are all in the pilot).
-> The phases below remain as the long-term outline.
-
-### Phase 0 — Validation (≈2 weeks)
-- [ ] Answer the open questions (§8).
-- [ ] iPhone/Android PWA spike: web push in installed PWA, notification actions, passkey + PRF,
-      link opening vs storage isolation, Document Picture-in-Picture on desktop.
-- [ ] Interview 5–10 target users (non-technical independent workers, 2–3 languages).
-- [ ] Legal check: is giving step-by-step tax *information* outside regulated tax consulting? [VERIFY]
-- [ ] Verify pilot facts on official sources (SS payment window, quarterly declaration, art. 53, withholding).
-
-### Phase 1 — Content foundation
-- [x] `docs/instruction-format.md` (draft v0.1): step = one action, screenshot with annotations,
-      PT label + translation, "what you should see", branches, step buttons, task states/actions.
-- [x] `docs/rules-format.md` (draft v0.1): events, derived obligations, thresholds per tax year.
-- [ ] Pilot instructions (EN, `unverified` → `verified`; screenshots from the owner's real account, personal data masked):
-      1. Issue a fatura-recibo
-      2. Pay monthly Segurança Social contributions
-      3. Submit the quarterly Segurança Social declaration (incl. zero declaration)
-- [ ] Glossary of untranslated official terms.
-
-### Phase 2 — MVP app (trust levels 0–1)
-- [ ] Public instruction pages (3 layouts, i18n with `next-intl`, RTL-ready).
-- [ ] Onboarding profile (4 questions) → personal month board.
-- [ ] "I got paid" event → fan-out into tasks and running totals.
-- [ ] Task states/actions, action links (confirmed in app).
-- [ ] "Help with this step" buttons (prepared prompt, no personal data).
-- [ ] Languages: EN (source), RU, UK, pt-BR, pt-PT; architecture ready for ~20.
-
-### Phase 3 — Reminders
-- [ ] Optional account, Telegram bot with buttons, web push, email.
-
-### Phase 4 — Vault
-- [ ] Passkey-PRF encrypted vault, copy-on-approval, local audit log.
-- [ ] Backup, user's choice: encrypted file in own iCloud/Google Drive, or our E2E-encrypted copy (we cannot read it).
-
-### Phase 5 — Growth loop
-- [ ] Per-step anonymous feedback → AI-drafted PRs → human review.
-- [ ] Trust rating (freshness, reviewer, success rate, sources), per language.
-- [ ] More languages; more domains (IRS yearly, IUC, IMI, AIMA renewal).
-
-### Later
-- AI integrations (Claude connector, Custom GPT, Gem), browser extension, native apps.
+The plan (milestones, tasks, dependencies, owner actions, open questions) lives in
+**GitHub issues**: <https://github.com/personalautomation/helpino/issues> — start from the pilot epic
+[#1](https://github.com/personalautomation/helpino/issues/1). Post-pilot work is in the "After pilot" milestone.
 
 ## 5a. Content review pipeline
 
@@ -188,18 +147,3 @@ via howto.pt; Nepal figure differs between sources) [VERIFY]. Plus Portuguese fo
 - Pilot: EN, pt-PT, pt-BR, RU, UK. Next wave by community size: Hindi, Nepali, Bengali, Spanish, Urdu (first RTL).
 - Cape Verdean / Guinean Creole are mostly spoken; these communities read Portuguese → pt-PT with simple wording.
 - Fonts: Noto family per script; layouts must be RTL-ready from day one.
-
-## 7b. Execution order
-
-Two tracks in parallel (owner has 15+ h/week or a team):
-
-1. **Formats first** (blocks everything): `docs/instruction-format.md`, `docs/rules-format.md`.
-2. **Content track:** fatura-recibo instruction (EN draft → owner's screenshots → verification)
-   → SS monthly payment → SS quarterly declaration → translations RU/UK/pt-BR/pt-PT.
-3. **Tech track:** monorepo skeleton (Next.js, next-intl with 5 locales, three layouts, content
-   loader rendering instruction pages) → PWA spike on real iPhone/Android (push, notification
-   actions, passkey+PRF, link opening) → local-first store + life-event ledger + month board.
-4. Then Phase 3+ as above.
-
-## 8. Open questions
-Tracked in conversation; answers will be folded into this plan.

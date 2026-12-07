@@ -26,7 +26,8 @@ Dates are absolute. Newest changes are appended; superseded decisions are struck
 | P16 | Legal: Claude researches (regulated tax consulting in PT, GDPR) and drafts disclaimer + privacy policy; a lawyer before public launch | confirmed (interview) | 2026-12-07 |
 | P18 | Execution session works **autonomously** through M0–M10, local git commits per milestone; asks only when blocked (owner action needed or undecided question) | confirmed (interview) | 2026-12-07 |
 | P19 | Code: **public GitHub repository, open source** (license to be chosen) | confirmed (interview) | 2026-12-07 |
-| P17 | Pilot is split into milestones chosen by Claude for convenient writing/review (`pilot-milestones.md`); the owner reviews **everything together** at the end | confirmed (interview) | 2026-12-07 |
+| P20 | **GitHub issues are the source of truth for the plan** (repo `personalautomation/helpino`); tasks are PR-sized, fed to Claude one by one; the owner reviews only the end result. Local plan duplicates removed | confirmed | 2026-12-07 |
+| P17 | Pilot is split into milestones chosen by Claude for convenient writing/review (GitHub issues, epic #1); the owner reviews **everything together** at the end | confirmed (interview) | 2026-12-07 |
 
 ## Content
 

@@ -32,7 +32,7 @@ Note from Claude: the pilot is now large (4 tasks × 5 languages, vault, 3 AI in
 
 ## Round 4 — delivery
 
-1. **Pilot release order.** "Decide yourself how to split the pilot so it is convenient for you to write and review; I will check everything together." → P17, `pilot-milestones.md`.
+1. **Pilot release order.** "Decide yourself how to split the pilot so it is convenient for you to write and review; I will check everything together." → P17, GitHub issues (epic #1).
 2. **Legal.** Research + disclaimer (lawyer before public launch). → P16.
 3. **Domain.** helpino.app now (owner registers). → P15.
 4. **Team.** Only owner + Claude until the prototype; then a developer and a translator. → P14.
