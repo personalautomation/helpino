@@ -1,3 +1,7 @@
+// Browser-safe entry: the app imports it. The Node-only content pipeline is
+// `@helpino/content-schema/pipeline`; keep this file free of relative imports,
+// which the app's TypeScript settings cannot follow.
+
 /** English is the source language of all content (decision C1). */
 export const SOURCE_LOCALE = "en";
 

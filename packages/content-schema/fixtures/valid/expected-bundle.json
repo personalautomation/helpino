@@ -1,0 +1,372 @@
+{
+  "country": {
+    "default_locale": "en",
+    "id": "zz",
+    "locales": [
+      "en",
+      "ru"
+    ],
+    "name": "Testland",
+    "portals": {
+      "gov": {
+        "name": "Testland Gov Portal",
+        "url": "https://gov.example.org/"
+      }
+    },
+    "schema_version": 2
+  },
+  "events": {
+    "payment_received": {
+      "fields": {
+        "amount": {
+          "currency": "EUR",
+          "required": true,
+          "type": "money"
+        },
+        "date": {
+          "required": true,
+          "type": "date"
+        },
+        "has_invoice": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "strings": {
+        "en": {
+          "fields": {
+            "amount": {
+              "question": "How much?"
+            },
+            "date": {
+              "question": "When?"
+            },
+            "has_invoice": {
+              "question": "Did you issue a document?"
+            }
+          },
+          "title": "I got paid"
+        }
+      }
+    }
+  },
+  "glossary": {
+    "explanations": {
+      "en": {
+        "nif": "Your tax number.",
+        "receipt": "A document that says you were paid."
+      }
+    },
+    "sources": [
+      {
+        "checked_on": "2026-12-01",
+        "id": "gov-portal",
+        "url": "https://gov.example.org/"
+      }
+    ],
+    "terms": {
+      "nif": {
+        "example": "999999990",
+        "official": "NIF",
+        "source": "gov-portal"
+      },
+      "receipt": {
+        "official": "Recibo",
+        "source": "gov-portal"
+      }
+    }
+  },
+  "rules": {
+    "zz.ss-independent": {
+      "applies_when": {
+        "==": [
+          {
+            "var": "profile.independent_activity"
+          },
+          true
+        ]
+      },
+      "country": "zz",
+      "id": "zz.ss-independent",
+      "on_event": [
+        {
+          "event": "payment_received",
+          "update": [
+            {
+              "add": {
+                "var": "event.amount"
+              },
+              "key": {
+                "quarter": [
+                  {
+                    "var": "event.date"
+                  }
+                ]
+              },
+              "ledger": "ss_income_services"
+            }
+          ],
+          "when": {
+            ">": [
+              {
+                "var": "event.amount"
+              },
+              0
+            ]
+          }
+        }
+      ],
+      "params": {
+        "contribution_rate": {
+          "source": "ss-guia-independentes",
+          "value": 0.214
+        },
+        "relevant_income_share_services": {
+          "source": "ss-guia-independentes",
+          "value": 0.7
+        }
+      },
+      "schedules": [
+        {
+          "due": {
+            "last_day_of_month_after_quarter": []
+          },
+          "every": "quarter",
+          "task": "zz.sample-task"
+        }
+      ],
+      "sources": [
+        {
+          "checked_on": null,
+          "id": "ss-guia-independentes",
+          "url": "https://www.seg-social.pt/ptss/pssd/documento/cmc1xyfxz00dekl2ynxz676sw"
+        }
+      ],
+      "status": "unverified",
+      "tax_year": 2026
+    }
+  },
+  "schema_version": 2,
+  "tasks": {
+    "zz.sample-task": {
+      "instruction": {
+        "before_you_start": [
+          {
+            "id": "have-login"
+          }
+        ],
+        "estimated_minutes": 2,
+        "portal": "gov",
+        "steps": [
+          {
+            "branches": [
+              {
+                "id": "forgot-password"
+              },
+              {
+                "goto_step": "done",
+                "id": "wrong-page"
+              }
+            ],
+            "checkpoint": true,
+            "glossary": [
+              "receipt"
+            ],
+            "id": "open-portal",
+            "kind": "navigate",
+            "screenshot": {
+              "capture": "The home page with the login button.",
+              "file": "zz/tasks/sample-task/media/open-portal.svg",
+              "mask": "Nothing.",
+              "page": "Home page",
+              "shot": "zz.sample-task/S01",
+              "status": "placeholder"
+            },
+            "sources": [
+              "gov-help"
+            ],
+            "ui_label_pt": "Entrar",
+            "url": "https://gov.example.org/"
+          },
+          {
+            "completes_with": "issued",
+            "id": "done",
+            "kind": "check",
+            "variants": [
+              {
+                "id": "short",
+                "when": {
+                  "==": [
+                    {
+                      "var": "profile.short"
+                    },
+                    true
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "stuck_options": [
+          "show_again"
+        ],
+        "task": "zz.sample-task",
+        "version": 1
+      },
+      "strings": {
+        "en": {
+          "actions": {
+            "guide_me": {
+              "label": "Guide me"
+            },
+            "issued": {
+              "label": "Done it"
+            }
+          },
+          "before_you_start": {
+            "have-login": "You can log in."
+          },
+          "steps": {
+            "done": {
+              "title": "Done",
+              "variants": {
+                "short": {
+                  "title": "All done"
+                }
+              }
+            },
+            "open-portal": {
+              "body": "Tap {ui_label}. Use NIF 999999990 in examples.",
+              "branches": {
+                "forgot-password": {
+                  "body": "Ask for a new one.",
+                  "label": "I forgot my password"
+                },
+                "wrong-page": {
+                  "label": "I see another page"
+                }
+              },
+              "checkpoint": "You see the home page.",
+              "title": "Open the portal",
+              "ui_label": "Log in"
+            }
+          },
+          "task": {
+            "summary": "A task for tests.",
+            "title": "Do the sample task"
+          }
+        },
+        "ru": {
+          "actions": {
+            "guide_me": {
+              "label": "RU Guide me"
+            },
+            "issued": {
+              "label": "RU Done it"
+            }
+          },
+          "before_you_start": {
+            "have-login": "RU You can log in."
+          },
+          "steps": {
+            "done": {
+              "variants": {
+                "short": {
+                  "title": "RU All done"
+                }
+              }
+            },
+            "open-portal": {
+              "body": "RU Tap {ui_label}. Use NIF 999999990 in examples.",
+              "branches": {
+                "forgot-password": {
+                  "body": "RU Ask for a new one.",
+                  "label": "RU I forgot my password"
+                },
+                "wrong-page": {
+                  "label": "RU I see another page"
+                }
+              },
+              "checkpoint": "RU You see the home page.",
+              "title": "RU Open the portal",
+              "ui_label": "RU Log in"
+            }
+          },
+          "task": {
+            "summary": "RU A task for tests.",
+            "title": "RU Do the sample task"
+          }
+        }
+      },
+      "task": {
+        "actions": [
+          {
+            "id": "guide_me",
+            "opens": "instruction"
+          },
+          {
+            "id": "issued",
+            "sets": "done"
+          }
+        ],
+        "country": "zz",
+        "due": {
+          "rule": "zz.sample-task.due"
+        },
+        "id": "zz.sample-task",
+        "reminders": [
+          {
+            "before": "P1D"
+          },
+          {
+            "after": "P1D",
+            "repeat": "P2D"
+          }
+        ],
+        "sources": [
+          {
+            "checked_on": null,
+            "id": "gov-help",
+            "url": "https://gov.example.org/help"
+          }
+        ],
+        "states": [
+          {
+            "id": "todo"
+          },
+          {
+            "id": "done",
+            "terminal": true
+          }
+        ],
+        "status": "unverified",
+        "trigger": {
+          "event": "payment_received",
+          "when": {
+            "==": [
+              {
+                "var": "event.has_invoice"
+              },
+              false
+            ]
+          }
+        },
+        "verified_by": [],
+        "verified_on": null,
+        "version": 1
+      },
+      "translation": {
+        "ru": {
+          "missing": [
+            "steps.done.title"
+          ],
+          "reviewed_by": [],
+          "stale": [
+            "steps.open-portal.title"
+          ],
+          "status": "machine"
+        }
+      }
+    }
+  }
+}

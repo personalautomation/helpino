@@ -1,4 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The CLI runs on Node's native TypeScript support, which needs real file
+    // extensions in relative imports.
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  },
   "include": ["src"]
 }

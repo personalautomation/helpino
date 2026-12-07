@@ -1,0 +1,25 @@
+# Copied from docs/rules-format.md §3, with the schedule pointed at the fixture task.
+id: zz.ss-independent
+country: zz
+tax_year: 2026
+status: unverified
+sources:
+  - id: ss-guia-independentes
+    url: https://www.seg-social.pt/ptss/pssd/documento/cmc1xyfxz00dekl2ynxz676sw
+    checked_on: null
+params:
+  contribution_rate: { value: 0.214, source: ss-guia-independentes }
+  relevant_income_share_services: { value: 0.70, source: ss-guia-independentes }
+applies_when:
+  "==": [{ "var": "profile.independent_activity" }, true]
+on_event:
+  - event: payment_received
+    when: { ">": [{ "var": "event.amount" }, 0] }
+    update:
+      - ledger: ss_income_services
+        key: { "quarter": [{ "var": "event.date" }] }
+        add: { "var": "event.amount" }
+schedules:
+  - task: zz.sample-task
+    every: quarter
+    due: { "last_day_of_month_after_quarter": [] }

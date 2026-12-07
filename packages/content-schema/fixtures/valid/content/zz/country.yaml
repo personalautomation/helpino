@@ -1,0 +1,11 @@
+# Test fixture, not real content: a minimal valid country ("zz" is a
+# user-assigned ISO code, so it can never clash with a real one).
+schema_version: 2
+id: zz
+name: Testland
+default_locale: en
+locales: [en, ru]
+portals:
+  gov:
+    name: Testland Gov Portal
+    url: https://gov.example.org/

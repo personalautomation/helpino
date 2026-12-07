@@ -1,0 +1,5 @@
+id: payment_received
+fields:
+  date: { type: date, required: true }
+  amount: { type: money, currency: EUR, required: true }
+  has_invoice: { type: boolean, default: false }

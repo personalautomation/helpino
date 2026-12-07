@@ -1,0 +1,45 @@
+# Test fixture: steps.open-portal.title is stale, steps.done.title is missing, the rest is fresh.
+_meta:
+  source: en
+  status: machine
+  reviewed_by: []
+_hashes:
+  task.title: 501dc127c6a1
+  task.summary: f4dbe109fc25
+  actions.guide_me.label: 72e972bea67a
+  actions.issued.label: 10e2bea019c6
+  before_you_start.have-login: 70839df9c6b8
+  steps.open-portal.title: 0123456789ab
+  steps.open-portal.body: 7f27d1de776a
+  steps.open-portal.ui_label: c189840cf7e2
+  steps.open-portal.checkpoint: 8df92079a698
+  steps.open-portal.branches.forgot-password.label: 60e94d0f1b83
+  steps.open-portal.branches.forgot-password.body: af305bedb5a7
+  steps.open-portal.branches.wrong-page.label: 74f8572860eb
+  steps.done.variants.short.title: e9eeba4ce2ec
+task:
+  title: RU Do the sample task
+  summary: RU A task for tests.
+actions:
+  guide_me:
+    label: RU Guide me
+  issued:
+    label: RU Done it
+before_you_start:
+  have-login: RU You can log in.
+steps:
+  open-portal:
+    title: RU Open the portal
+    body: RU Tap {ui_label}. Use NIF 999999990 in examples.
+    ui_label: RU Log in
+    checkpoint: RU You see the home page.
+    branches:
+      forgot-password:
+        label: RU I forgot my password
+        body: RU Ask for a new one.
+      wrong-page:
+        label: RU I see another page
+  done:
+    variants:
+      short:
+        title: RU All done

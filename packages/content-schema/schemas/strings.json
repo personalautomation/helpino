@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://helpino.invalid/schemas/strings.json",
+  "title": "strings/<locale>.yaml, glossary/<locale>.yaml: nested texts, plus translation metadata",
+  "type": "object",
+  "propertyNames": {
+    "pattern": "^(_meta|_hashes|[a-z][a-z0-9]*([-_][a-z0-9]+)*)$"
+  },
+  "properties": {
+    "_meta": {
+      "description": "Only in translations.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "status", "reviewed_by"],
+      "properties": {
+        "source": { "const": "en" },
+        "status": { "enum": ["machine", "reviewed"] },
+        "reviewed_by": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "_hashes": {
+      "description": "Per flattened key: the hash of the English text the translation was made from.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*(\\.[a-z][a-z0-9]*([-_][a-z0-9]+)*)*$"
+      },
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{12}$" }
+    }
+  },
+  "additionalProperties": { "$ref": "#/$defs/node" },
+  "$defs": {
+    "node": {
+      "type": ["string", "object"],
+      "minLength": 1,
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*([-_][a-z0-9]+)*$"
+      },
+      "additionalProperties": { "$ref": "#/$defs/node" }
+    }
+  }
+}

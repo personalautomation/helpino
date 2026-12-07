@@ -1,0 +1,797 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { at, Findings } from "./findings.ts";
+import { isPilotLocale, SOURCE_LOCALE } from "./index.ts";
+import {
+  loadContent,
+  type Content,
+  type CountryContent,
+  type Loaded,
+  type TaskContent,
+} from "./load.ts";
+import { renderShotList, SHOT_LIST } from "./shotlist.ts";
+import type { DataPath, YamlFile } from "./source-file.ts";
+import { classifyTranslation, flattenStrings, icuArguments } from "./strings.ts";
+import {
+  SCREEN_CHANGING_KINDS,
+  type EventFile,
+  type InstructionFile,
+  type Step,
+  type StringsFile,
+  type TaskFile,
+} from "./types.ts";
+
+/** Screenshots above this size are refused: the PWA works offline on cheap phones. */
+export const MAX_MEDIA_BYTES = 500 * 1024;
+
+export interface Summary {
+  countries: string[];
+  tasks: number;
+  steps: number;
+  events: number;
+  rules: number;
+  glossaryTerms: number;
+  placeholders: number;
+}
+
+export interface CheckResult {
+  content: Content;
+  findings: Findings;
+  summary: Summary;
+}
+
+/** Runs every check over `<root>/content`. Errors fail `content:check`; warnings do not. */
+export function checkContent(root: string): CheckResult {
+  const findings = new Findings();
+  const content = loadContent(root, findings);
+  const summary: Summary = {
+    countries: content.countries.map((country) => country.id),
+    tasks: 0,
+    steps: 0,
+    events: 0,
+    rules: 0,
+    glossaryTerms: 0,
+    placeholders: 0,
+  };
+  const taskIds = new Set(
+    content.countries.flatMap((country) =>
+      country.tasks.map((task) => `${country.id}.${task.folder}`),
+    ),
+  );
+  for (const country of content.countries) {
+    new CountryChecker(root, country, taskIds, findings, summary).run();
+  }
+  return { content, findings, summary };
+}
+
+class CountryChecker {
+  private readonly examples = new Set<string>();
+  private readonly shots = new Map<string, string>();
+  private readonly ruleIds: Set<string>;
+  private placeholders = 0;
+  private verifyMarkers = 0;
+
+  private readonly root: string;
+  private readonly country: CountryContent;
+  private readonly taskIds: Set<string>;
+  private readonly findings: Findings;
+  private readonly summary: Summary;
+
+  constructor(
+    root: string,
+    country: CountryContent,
+    taskIds: Set<string>,
+    findings: Findings,
+    summary: Summary,
+  ) {
+    this.root = root;
+    this.country = country;
+    this.taskIds = taskIds;
+    this.findings = findings;
+    this.summary = summary;
+    this.ruleIds = new Set(
+      country.rules.map((rule) => (rule.file.data as { id?: string } | null)?.id ?? ""),
+    );
+  }
+
+  run(): void {
+    const { country, findings, summary } = this;
+    this.checkCountryFile();
+    this.checkGlossary();
+    this.checkEvents();
+    for (const task of country.tasks) this.checkTask(task);
+    this.checkRules();
+    this.checkFakeIdentifiers();
+    // The shot list is generated from valid content only: fix the rest first.
+    const prefix = `${country.dir}/`;
+    if (!findings.errors.some((error) => error.file?.startsWith(prefix))) this.checkShotList();
+
+    for (const file of this.allFiles()) {
+      this.verifyMarkers += file.text.match(/\[VERIFY\]/g)?.length ?? 0;
+    }
+    if (this.placeholders > 0) {
+      findings.warning(
+        `${this.placeholders} placeholder screenshot(s) still to replace with real ones (see ${country.dir}/${SHOT_LIST})`,
+        { file: country.dir },
+      );
+    }
+    if (this.verifyMarkers > 0) {
+      findings.warning(
+        `${this.verifyMarkers} fact(s) marked [VERIFY] still to check against official sources`,
+        { file: country.dir },
+      );
+    }
+    summary.tasks += country.tasks.length;
+    summary.events += country.events.size;
+    summary.rules += country.rules.length;
+    summary.placeholders += this.placeholders;
+    if (country.glossary?.valid) {
+      summary.glossaryTerms += Object.keys(country.glossary.file.data.terms).length;
+    }
+  }
+
+  // --- country.yaml -------------------------------------------------------
+
+  private checkCountryFile(): void {
+    const { country, findings } = this;
+    if (!country.country) {
+      findings.error("missing country.yaml", { file: country.dir });
+      return;
+    }
+    if (!country.country.valid) return;
+    const { file } = country.country;
+    const data = file.data;
+    if (data.id !== country.id) {
+      findings.error(
+        `id "${data.id}" must equal the folder name "${country.id}"`,
+        at(file, ["id"]),
+      );
+    }
+    data.locales.forEach((locale, index) => {
+      if (!isPilotLocale(locale)) {
+        findings.error(`locale "${locale}" is not a pilot locale`, at(file, ["locales", index]));
+      }
+    });
+    if (!data.locales.includes(data.default_locale)) {
+      findings.error(
+        `default_locale "${data.default_locale}" is not in locales`,
+        at(file, ["default_locale"]),
+      );
+    }
+  }
+
+  // --- glossary -----------------------------------------------------------
+
+  private checkGlossary(): void {
+    const { country, findings } = this;
+    const glossary = country.glossary;
+    if (!glossary) {
+      findings.error("missing glossary/terms.yaml", { file: country.dir });
+      return;
+    }
+    if (!glossary.valid) return;
+    const { file } = glossary;
+    const sources = this.uniqueIds(file, ["sources"], file.data.sources, "source");
+    for (const [id, term] of Object.entries(file.data.terms)) {
+      if (!sources.has(term.source)) {
+        findings.error(
+          `glossary term "${id}" cites source "${term.source}", which glossary/terms.yaml does not declare`,
+          at(file, ["terms", id, "source"]),
+        );
+      }
+      if (term.example) this.examples.add(term.example);
+    }
+
+    const required = new Set(Object.keys(file.data.terms));
+    this.checkEnglishAndTranslations(country.glossaryStrings, `${country.dir}/glossary`, {
+      required: (key) => {
+        if (!required.has(key)) return undefined;
+        return {
+          message: `glossary term "${key}" has no English explanation`,
+          where: at(file, ["terms", key], { key: true }),
+        };
+      },
+      allowed: (key) => required.has(key),
+      requiredKeys: [...required],
+    });
+  }
+
+  // --- events -------------------------------------------------------------
+
+  private checkEvents(): void {
+    const { country, findings } = this;
+    const required: { key: string; message: string; where: ReturnType<typeof at> }[] = [];
+    const optional = new Set<string>();
+    for (const [name, event] of country.events) {
+      if (!event.valid) continue;
+      const { file, data } = { file: event.file, data: event.file.data };
+      if (data.id !== name) {
+        findings.error(`id "${data.id}" must equal the file name "${name}"`, at(file, ["id"]));
+      }
+      required.push({
+        key: `${data.id}.title`,
+        message: `event "${data.id}" has no English title`,
+        where: at(file, ["id"]),
+      });
+      for (const [field, spec] of Object.entries(data.fields)) {
+        required.push({
+          key: `${data.id}.fields.${field}.question`,
+          message: `event "${data.id}" field "${field}" has no English question`,
+          where: at(file, ["fields", field], { key: true }),
+        });
+        optional.add(`${data.id}.fields.${field}.help`);
+        for (const value of spec.values ?? []) {
+          required.push({
+            key: `${data.id}.fields.${field}.values.${value}`,
+            message: `event "${data.id}" field "${field}" value "${value}" has no English label`,
+            where: at(file, ["fields", field, "values"]),
+          });
+        }
+        if (
+          spec.default !== undefined &&
+          spec.values &&
+          !spec.values.includes(String(spec.default))
+        ) {
+          findings.error(
+            `default "${String(spec.default)}" is not one of the field's values`,
+            at(file, ["fields", field, "default"]),
+          );
+        }
+      }
+    }
+    // An event that broke its schema cannot say which strings it needs.
+    if (country.events.size === 0 || [...country.events.values()].some((event) => !event.valid))
+      return;
+    const byKey = new Map(required.map((entry) => [entry.key, entry]));
+    this.checkEnglishAndTranslations(country.eventStrings, `${country.dir}/events/strings`, {
+      required: (key) => byKey.get(key),
+      allowed: (key) => byKey.has(key) || optional.has(key),
+      requiredKeys: [...byKey.keys()],
+    });
+  }
+
+  // --- tasks --------------------------------------------------------------
+
+  private checkTask(task: TaskContent): void {
+    const { country, findings } = this;
+    const id = `${country.id}.${task.folder}`;
+    for (const [name, loaded] of [
+      ["task.yaml", task.task],
+      ["instruction.yaml", task.instruction],
+      ["strings/en.yaml", task.strings.get(SOURCE_LOCALE)],
+    ] as const) {
+      if (!loaded) findings.error(`task ${id} has no ${name}`, { file: task.dir });
+    }
+    if (!task.task?.valid) return;
+    const taskFile = task.task.file;
+    const data = taskFile.data;
+    if (data.id !== id) {
+      findings.error(`id "${data.id}" must be "${id}" (<country>.<folder>)`, at(taskFile, ["id"]));
+    }
+    if (data.country !== country.id) {
+      findings.error(
+        `country "${data.country}" must be "${country.id}"`,
+        at(taskFile, ["country"]),
+      );
+    }
+    const states = this.uniqueIds(taskFile, ["states"], data.states, "state");
+    const actions = this.uniqueIds(taskFile, ["actions"], data.actions, "action");
+    const sources = this.uniqueIds(taskFile, ["sources"], data.sources, "source");
+    data.actions.forEach((action, index) => {
+      if (action.sets !== undefined && !states.has(action.sets)) {
+        findings.error(
+          `action "${action.id}" sets unknown state "${action.sets}"`,
+          at(taskFile, ["actions", index, "sets"]),
+        );
+      }
+    });
+    if (!data.states.some((state) => state.terminal)) {
+      findings.error("a task needs at least one terminal state", at(taskFile, ["states"]));
+    }
+    this.checkTrigger(taskFile, data);
+    if (data.due && !this.ruleIds.has(data.due.rule)) {
+      findings.warning(
+        `due.rule "${data.due.rule}" does not resolve to a rule yet (rules arrive in M2)`,
+        at(taskFile, ["due", "rule"]),
+      );
+    }
+
+    const instruction = task.instruction?.valid ? task.instruction.file : undefined;
+    if (!instruction) return;
+    this.checkInstruction(task, id, instruction, actions, sources);
+    const english = task.strings.get(SOURCE_LOCALE);
+    if (english?.valid) this.checkTaskStrings(task, id, taskFile, instruction);
+  }
+
+  private checkTrigger(file: YamlFile<TaskFile>, data: TaskFile): void {
+    if (!data.trigger) return;
+    const event = this.country.events.get(data.trigger.event);
+    if (!event) {
+      this.findings.error(
+        `trigger.event "${data.trigger.event}" is not an event of ${this.country.id} (events/${data.trigger.event}.yaml)`,
+        at(file, ["trigger", "event"]),
+      );
+      return;
+    }
+    if (!event.valid) return;
+    this.checkEventVars(file, ["trigger", "when"], data.trigger.when, event.file.data);
+  }
+
+  private checkEventVars(file: YamlFile, path: DataPath, logic: unknown, event: EventFile): void {
+    for (const field of eventVariables(logic)) {
+      if (!(field in event.fields)) {
+        this.findings.error(`event.${field} is not a field of event "${event.id}"`, at(file, path));
+      }
+    }
+  }
+
+  private checkInstruction(
+    task: TaskContent,
+    taskId: string,
+    file: YamlFile<InstructionFile>,
+    actions: Set<string>,
+    sources: Set<string>,
+  ): void {
+    const { country, findings } = this;
+    const data = file.data;
+    if (data.task !== taskId) {
+      findings.error(`task "${data.task}" must be "${taskId}"`, at(file, ["task"]));
+    }
+    const portals = country.country?.valid ? country.country.file.data.portals : undefined;
+    if (portals && !(data.portal in portals)) {
+      findings.error(
+        `portal "${data.portal}" is not a portal of ${country.id} (country.yaml)`,
+        at(file, ["portal"]),
+      );
+    }
+    this.uniqueIds(
+      file,
+      ["before_you_start"],
+      data.before_you_start ?? [],
+      "before-you-start item",
+    );
+    const steps = this.uniqueIds(file, ["steps"], data.steps, "step");
+    this.summary.steps += data.steps.length;
+    const terms = new Set(
+      country.glossary?.valid ? Object.keys(country.glossary.file.data.terms) : [],
+    );
+    const files = new Map<string, string>();
+
+    data.steps.forEach((step, index) => {
+      const path = ["steps", index] as const;
+      const name = `step "${step.id}"`;
+      this.uniqueIds(file, [...path, "branches"], step.branches ?? [], "branch");
+      this.uniqueIds(file, [...path, "variants"], step.variants ?? [], "variant");
+      step.branches?.forEach((branch, b) => {
+        if (
+          branch.goto_step !== undefined &&
+          (!steps.has(branch.goto_step) || branch.goto_step === step.id)
+        ) {
+          findings.error(
+            `${name} branch "${branch.id}" goes to unknown step "${branch.goto_step}"`,
+            at(file, [...path, "branches", b, "goto_step"]),
+          );
+        }
+        if (branch.goto_task !== undefined && !this.taskIds.has(branch.goto_task)) {
+          findings.error(
+            `${name} branch "${branch.id}" goes to unknown task "${branch.goto_task}"`,
+            at(file, [...path, "branches", b, "goto_task"]),
+          );
+        }
+      });
+      if (step.completes_with !== undefined && !actions.has(step.completes_with)) {
+        findings.error(
+          `${name} completes with unknown action "${step.completes_with}"`,
+          at(file, [...path, "completes_with"]),
+        );
+      }
+      step.glossary?.forEach((term, g) => {
+        if (!terms.has(term)) {
+          findings.error(
+            `${name} cites unknown glossary term "${term}"`,
+            at(file, [...path, "glossary", g]),
+          );
+        }
+      });
+      step.sources?.forEach((source, s) => {
+        if (!sources.has(source)) {
+          findings.error(
+            `${name} cites source "${source}", which task.yaml does not declare`,
+            at(file, [...path, "sources", s]),
+          );
+        }
+      });
+      const changesScreen = (SCREEN_CHANGING_KINDS as readonly string[]).includes(step.kind);
+      if (changesScreen && !step.screenshot) {
+        findings.error(
+          `${name} (${step.kind}) changes the screen and needs a screenshot`,
+          at(file, [...path, "kind"]),
+        );
+      }
+      if (step.kind === "navigate" && !step.checkpoint) {
+        findings.error(
+          `${name} navigates and needs "checkpoint: true"`,
+          at(file, [...path, "kind"]),
+        );
+      }
+      if (step.screenshot) this.checkScreenshot(task, taskId, file, step, index, files);
+    });
+  }
+
+  private checkScreenshot(
+    task: TaskContent,
+    taskId: string,
+    file: YamlFile<InstructionFile>,
+    step: Step,
+    index: number,
+    files: Map<string, string>,
+  ): void {
+    const shot = step.screenshot;
+    if (!shot) return;
+    const { findings } = this;
+    const path = ["steps", index, "screenshot"] as const;
+    const name = `step "${step.id}"`;
+    if (shot.status === "placeholder") this.placeholders += 1;
+
+    if (!shot.shot.startsWith(`${taskId}/`)) {
+      findings.error(
+        `${name} shot "${shot.shot}" must start with "${taskId}/"`,
+        at(file, [...path, "shot"]),
+      );
+    }
+    const seen = this.shots.get(shot.shot);
+    if (seen)
+      findings.error(`shot "${shot.shot}" is already used by ${seen}`, at(file, [...path, "shot"]));
+    else this.shots.set(shot.shot, `${taskId} step "${step.id}"`);
+
+    const other = files.get(shot.file);
+    if (other) {
+      findings.error(
+        `${name} reuses ${shot.file} of step "${other}": each step has its own`,
+        at(file, [...path, "file"]),
+      );
+    } else files.set(shot.file, step.id);
+
+    const isSvg = shot.file.endsWith(".svg");
+    if (shot.status === "placeholder" && !isSvg) {
+      findings.error(
+        `${name}: a placeholder screenshot is an .svg card`,
+        at(file, [...path, "file"]),
+      );
+    }
+    if (shot.status === "real" && isSvg) {
+      findings.error(`${name}: a real screenshot is a .png or .webp`, at(file, [...path, "file"]));
+    }
+    const absolute = join(this.root, task.dir, shot.file);
+    if (!existsSync(absolute)) {
+      findings.error(
+        `${name}: ${task.dir}/${shot.file} does not exist${shot.status === "placeholder" ? " (run `pnpm content:shotlist --placeholders`)" : ""}`,
+        at(file, [...path, "file"]),
+      );
+    } else if (statSync(absolute).size > MAX_MEDIA_BYTES) {
+      findings.error(
+        `${name}: ${shot.file} is larger than ${MAX_MEDIA_BYTES / 1024} KB`,
+        at(file, [...path, "file"]),
+      );
+    }
+  }
+
+  private checkTaskStrings(
+    task: TaskContent,
+    taskId: string,
+    taskFile: YamlFile<TaskFile>,
+    instruction: YamlFile<InstructionFile>,
+  ): void {
+    const required = new Map<string, { message: string; where: ReturnType<typeof at> }>();
+    const optional = new Set<string>(["task.description"]);
+    const need = (key: string, message: string, where: ReturnType<typeof at>) =>
+      required.set(key, { message: `task ${taskId}: ${message}`, where });
+
+    need("task.title", "no English title (task.title)", at(taskFile, ["id"]));
+    need("task.summary", "no English summary (task.summary)", at(taskFile, ["id"]));
+    taskFile.data.actions.forEach((action, index) => {
+      need(
+        `actions.${action.id}.label`,
+        `action "${action.id}" has no English label`,
+        at(taskFile, ["actions", index]),
+      );
+      optional.add(`actions.${action.id}.description`);
+    });
+    const data = instruction.data;
+    data.before_you_start?.forEach((item, index) =>
+      need(
+        `before_you_start.${item.id}`,
+        `before-you-start item "${item.id}" has no English text`,
+        at(instruction, ["before_you_start", index]),
+      ),
+    );
+    data.steps.forEach((step, index) => {
+      const base = `steps.${step.id}`;
+      const where = at(instruction, ["steps", index]);
+      need(`${base}.title`, `step "${step.id}" has no English title (${base}.title)`, where);
+      optional.add(`${base}.body`);
+      if (step.checkpoint) {
+        need(
+          `${base}.checkpoint`,
+          `step "${step.id}" has checkpoint: true but no English checkpoint text`,
+          where,
+        );
+      }
+      if (step.ui_label_pt) {
+        need(
+          `${base}.ui_label`,
+          `step "${step.id}" has ui_label_pt but no English translation of it (${base}.ui_label)`,
+          where,
+        );
+      }
+      step.branches?.forEach((branch, b) => {
+        const branchWhere = at(instruction, ["steps", index, "branches", b]);
+        need(
+          `${base}.branches.${branch.id}.label`,
+          `step "${step.id}" branch "${branch.id}" has no English label`,
+          branchWhere,
+        );
+        if (branch.goto_step === undefined && branch.goto_task === undefined) {
+          need(
+            `${base}.branches.${branch.id}.body`,
+            `step "${step.id}" branch "${branch.id}" goes nowhere, so it needs an English explanation (body)`,
+            branchWhere,
+          );
+        } else optional.add(`${base}.branches.${branch.id}.body`);
+      });
+      for (const variant of step.variants ?? []) {
+        for (const part of ["title", "body", "checkpoint"])
+          optional.add(`${base}.variants.${variant.id}.${part}`);
+      }
+    });
+
+    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, {
+      required: (key) => required.get(key),
+      allowed: (key) => required.has(key) || optional.has(key),
+      requiredKeys: [...required.keys()],
+    });
+
+    // A variant must change something; ICU arguments must exist for their step.
+    const english = task.strings.get(SOURCE_LOCALE);
+    if (!english?.valid) return;
+    const flat = flattenStrings(english.file.data);
+    data.steps.forEach((step, index) => {
+      for (const variant of step.variants ?? []) {
+        const prefix = `steps.${step.id}.variants.${variant.id}.`;
+        if (![...flat.keys()].some((key) => key.startsWith(prefix))) {
+          this.findings.error(
+            `task ${taskId}: step "${step.id}" variant "${variant.id}" has no English text`,
+            at(instruction, ["steps", index]),
+          );
+        }
+      }
+      const allowedArgs = new Set(step.ui_label_pt ? ["ui_label"] : []);
+      for (const [key, text] of flat) {
+        if (!key.startsWith(`steps.${step.id}.`)) continue;
+        for (const argument of icuArguments(text)) {
+          if (!allowedArgs.has(argument)) {
+            this.findings.error(
+              `task ${taskId}: {${argument}} in ${key} is not defined for step "${step.id}"${argument === "ui_label" ? " (it has no ui_label_pt)" : ""}`,
+              at(english.file, key.split(".")),
+            );
+          }
+        }
+      }
+    });
+  }
+
+  // --- rules --------------------------------------------------------------
+
+  private checkRules(): void {
+    const { country, findings } = this;
+    for (const rule of country.rules) {
+      if (!rule.valid) continue;
+      const { file } = rule;
+      const data = file.data;
+      const year = /\/rules\/(\d{4})\//.exec(file.path)?.[1];
+      if (data.country !== country.id) {
+        findings.error(`country "${data.country}" must be "${country.id}"`, at(file, ["country"]));
+      }
+      if (!data.id.startsWith(`${country.id}.`)) {
+        findings.error(`id "${data.id}" must start with "${country.id}."`, at(file, ["id"]));
+      }
+      if (year && String(data.tax_year) !== year) {
+        findings.error(
+          `tax_year ${data.tax_year} must match the folder rules/${year}`,
+          at(file, ["tax_year"]),
+        );
+      }
+      const sources = this.uniqueIds(file, ["sources"], data.sources ?? [], "source");
+      for (const [name, param] of Object.entries(data.params ?? {})) {
+        if (!sources.has(param.source)) {
+          findings.error(
+            `param "${name}" cites source "${param.source}", which the rule does not declare`,
+            at(file, ["params", name, "source"]),
+          );
+        }
+      }
+      data.on_event?.forEach((handler, index) => {
+        const event = country.events.get(handler.event);
+        if (!event) {
+          findings.error(
+            `on_event "${handler.event}" is not an event of ${country.id}`,
+            at(file, ["on_event", index, "event"]),
+          );
+        } else if (event.valid) {
+          this.checkEventVars(file, ["on_event", index, "when"], handler.when, event.file.data);
+        }
+      });
+      data.schedules?.forEach((schedule, index) => {
+        if (!this.taskIds.has(schedule.task)) {
+          findings.error(
+            `schedule refers to unknown task "${schedule.task}"`,
+            at(file, ["schedules", index, "task"]),
+          );
+        }
+      });
+      data.alerts?.forEach((alert, index) => {
+        if (alert.creates_task !== undefined && !this.taskIds.has(alert.creates_task)) {
+          findings.error(
+            `alert "${alert.id}" creates unknown task "${alert.creates_task}"`,
+            at(file, ["alerts", index, "creates_task"]),
+          );
+        }
+      });
+    }
+  }
+
+  // --- shared -------------------------------------------------------------
+
+  /**
+   * English must hold every required key and nothing unknown (errors).
+   * Translations are compared key by key with English (warnings: decision C10,
+   * the app falls back to English).
+   */
+  private checkEnglishAndTranslations(
+    strings: Map<string, Loaded<StringsFile>>,
+    dir: string,
+    spec: {
+      required: (key: string) => { message: string; where: ReturnType<typeof at> } | undefined;
+      allowed: (key: string) => boolean;
+      requiredKeys: string[];
+    },
+  ): void {
+    const { findings } = this;
+    const english = strings.get(SOURCE_LOCALE);
+    if (!english) {
+      if (spec.requiredKeys.length > 0)
+        findings.error(`missing ${dir}/${SOURCE_LOCALE}.yaml`, { file: dir });
+      return;
+    }
+    if (!english.valid) return;
+    const file = english.file;
+    for (const key of ["_meta", "_hashes"]) {
+      if (key in file.data)
+        findings.error(`English is the source: it has no ${key}`, at(file, [key], { key: true }));
+    }
+    const flat = flattenStrings(file.data);
+    for (const key of spec.requiredKeys) {
+      if (!flat.has(key)) {
+        const missing = spec.required(key);
+        if (missing) findings.error(missing.message, missing.where);
+      }
+    }
+    for (const key of flat.keys()) {
+      if (!spec.allowed(key)) {
+        findings.error(
+          `unknown key ${key}: nothing in the content uses it`,
+          at(file, key.split("."), { key: true }),
+        );
+      }
+    }
+    for (const [locale, translation] of strings) {
+      if (locale === SOURCE_LOCALE) continue;
+      const tfile = translation.file;
+      if (!isPilotLocale(locale)) {
+        findings.error(`"${locale}" is not a pilot locale`, { file: tfile.path });
+        continue;
+      }
+      if (!translation.valid) continue;
+      if (!("_meta" in tfile.data)) {
+        findings.error("a translation needs _meta (source, status, reviewed_by)", at(tfile));
+      }
+      const state = classifyTranslation(file.data, tfile.data);
+      for (const key of state.stale) {
+        findings.warning(
+          `${locale}: ${key} is stale (its English text changed since it was translated)`,
+          at(tfile, key.split(".")),
+        );
+      }
+      for (const key of state.missing) {
+        findings.warning(`${locale}: ${key} is missing (English is shown instead)`, at(tfile));
+      }
+      for (const key of state.orphan) {
+        findings.warning(
+          `${locale}: ${key} is no longer in English`,
+          at(tfile, key.split("."), { key: true }),
+        );
+      }
+    }
+  }
+
+  /** Reports duplicate ids in a list and returns the set of ids. */
+  private uniqueIds(
+    file: YamlFile,
+    path: DataPath,
+    items: readonly { id: string }[],
+    what: string,
+  ): Set<string> {
+    const ids = new Set<string>();
+    items.forEach((item, index) => {
+      if (ids.has(item.id))
+        this.findings.error(`duplicate ${what} id "${item.id}"`, at(file, [...path, index, "id"]));
+      ids.add(item.id);
+    });
+    return ids;
+  }
+
+  /** Every 9- or 11-digit number in content must be a fake example from the glossary (no real NIF/NISS). */
+  private checkFakeIdentifiers(): void {
+    for (const file of this.allFiles()) {
+      file.text.split("\n").forEach((line, index) => {
+        for (const match of line.matchAll(/(?<![\d.,])(\d{9}|\d{11})(?![\d.,])/g)) {
+          const number = match[1] ?? "";
+          if (!this.examples.has(number)) {
+            this.findings.error(
+              `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml`,
+              { file: file.path, line: index + 1 },
+            );
+          }
+        }
+      });
+    }
+  }
+
+  private checkShotList(): void {
+    const { country, findings } = this;
+    const expected = renderShotList(country);
+    if (expected === undefined) return;
+    const path = join(this.root, country.dir, SHOT_LIST);
+    const actual = existsSync(path) ? readFileSync(path, "utf8") : undefined;
+    if (actual !== expected) {
+      findings.error(
+        `${SHOT_LIST} ${actual === undefined ? "is missing" : "no longer matches the instructions"}: run \`pnpm content:shotlist\``,
+        { file: `${country.dir}/${SHOT_LIST}` },
+      );
+    }
+  }
+
+  private *allFiles(): Generator<YamlFile> {
+    const { country } = this;
+    const loaded: (Loaded<unknown> | undefined)[] = [
+      country.country,
+      country.glossary,
+      ...country.glossaryStrings.values(),
+      ...country.events.values(),
+      ...country.eventStrings.values(),
+      ...country.rules,
+      ...country.ruleStrings,
+      ...country.tasks.flatMap((task) => [task.task, task.instruction, ...task.strings.values()]),
+    ];
+    for (const entry of loaded) if (entry) yield entry.file;
+  }
+}
+
+/** Field names read through `{"var": "event.<field>"}` anywhere in a JsonLogic expression. */
+export function eventVariables(logic: unknown): string[] {
+  const found: string[] = [];
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object") {
+      for (const [key, value] of Object.entries(node)) {
+        const name = key === "var" ? (Array.isArray(value) ? value[0] : value) : undefined;
+        if (typeof name === "string" && name.startsWith("event.")) {
+          found.push(name.slice("event.".length).split(".")[0] ?? "");
+        }
+        walk(value);
+      }
+    }
+  };
+  walk(logic);
+  return found;
+}

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://helpino.invalid/schemas/instruction.json",
+  "title": "content/<country>/tasks/<task>/instruction.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task", "version", "portal", "estimated_minutes", "steps"],
+  "properties": {
+    "task": { "$ref": "defs.json#/$defs/taskId" },
+    "version": { "$ref": "defs.json#/$defs/version" },
+    "portal": {
+      "description": "Portal id from country.yaml.",
+      "$ref": "defs.json#/$defs/slug"
+    },
+    "estimated_minutes": { "type": "integer", "minimum": 1 },
+    "before_you_start": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": { "id": { "$ref": "defs.json#/$defs/slug" } }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" }
+    },
+    "stuck_options": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": ["show_again", "help_with_ai", "screen_looks_different", "ask_community"]
+      }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "$ref": "defs.json#/$defs/slug" },
+        "kind": {
+          "enum": ["navigate", "click", "fill", "choose", "check", "wait", "download"]
+        },
+        "url": { "$ref": "defs.json#/$defs/url" },
+        "ui_label_pt": {
+          "description": "The exact label on the portal, shown untranslated next to its translation.",
+          "type": "string",
+          "minLength": 1
+        },
+        "checkpoint": {
+          "description": "The step has a 'what you should see now' text in strings.",
+          "type": "boolean"
+        },
+        "screenshot": { "$ref": "#/$defs/screenshot" },
+        "glossary": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "defs.json#/$defs/slug" }
+        },
+        "sources": { "$ref": "defs.json#/$defs/sourceRefs" },
+        "branches": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/branch" }
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "when"],
+            "properties": {
+              "id": { "$ref": "defs.json#/$defs/slug" },
+              "when": { "$ref": "defs.json#/$defs/jsonLogic" }
+            }
+          }
+        },
+        "completes_with": {
+          "description": "An action of the task, triggered when the user reaches this step.",
+          "$ref": "defs.json#/$defs/snake"
+        }
+      }
+    },
+    "branch": {
+      "description": "A known problem: jumps to a step, to another task, or (neither) only explains.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "defs.json#/$defs/slug" },
+        "goto_step": { "$ref": "defs.json#/$defs/slug" },
+        "goto_task": { "$ref": "defs.json#/$defs/taskId" }
+      },
+      "not": { "required": ["goto_step", "goto_task"] }
+    },
+    "screenshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "status", "shot", "page", "capture", "mask"],
+      "properties": {
+        "file": {
+          "description": "Relative to the task folder.",
+          "type": "string",
+          "pattern": "^media/[a-z0-9][a-z0-9-]*\\.(svg|png|webp)$"
+        },
+        "status": { "enum": ["placeholder", "real"] },
+        "shot": {
+          "description": "Stable shot id: <task id>/S<nn>.",
+          "type": "string",
+          "pattern": "^[a-z]{2}\\.[a-z][a-z0-9-]*/S\\d{2,3}$"
+        },
+        "page": {
+          "description": "The portal page the screenshot is taken on, as the owner finds it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "capture": {
+          "description": "What the screenshot must show. For the owner, English.",
+          "type": "string",
+          "minLength": 1
+        },
+        "mask": {
+          "description": "Which personal data to hide before saving.",
+          "type": "string",
+          "minLength": 1
+        },
+        "highlight": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["shape", "x", "y", "w", "h"],
+            "properties": {
+              "shape": { "enum": ["rect"] },
+              "x": { "type": "number", "minimum": 0, "maximum": 1 },
+              "y": { "type": "number", "minimum": 0, "maximum": 1 },
+              "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+              "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

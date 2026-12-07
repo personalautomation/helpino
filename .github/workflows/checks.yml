@@ -1,4 +1,4 @@
-# The build gate: format, lint, types, unit tests, build, and browser smoke tests.
+# The build gate: format, lint, types, content, unit tests, build, and browser smoke tests.
 #
 # Nothing here needs a secret or a live database, on purpose: a check that does
 # fails for every fork's pull request and ends up switched off (lesson from the
@@ -36,6 +36,8 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Content
+        run: pnpm content:check
       - name: Unit tests
         run: pnpm test
       - name: Build
