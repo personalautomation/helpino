@@ -1,0 +1,1 @@
+2026-12-07	helpino	4-m1-content-pipeline-fatura	development	sdemo-no-cli-mode	The feature changed no screen (a CLI and content files only) and the product has no dev login, so /sdemo could record nothing; a demo mode for CLI or content-only features, such as a terminal recording, would let such features still be shown.
