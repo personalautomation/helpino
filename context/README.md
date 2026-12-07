@@ -3,7 +3,7 @@
 This folder carries everything an executing session needs. Read in this order:
 
 1. [`decisions.md`](decisions.md) — what is decided (confirmed vs proposed). **Source of truth.**
-2. [`../docs/plan.md`](../docs/plan.md) — the plan: vision, principles, architecture, phases, risks, metrics, languages, execution order.
+2. [`../docs/plan.md`](../docs/plan.md) — vision, principles, architecture, risks, metrics, languages.
 3. [`../docs/instruction-format.md`](../docs/instruction-format.md) — tasks, instructions, translations, glossary.
 4. [`../docs/rules-format.md`](../docs/rules-format.md) — life events, rules, ledgers.
 5. [`research.md`](research.md) — competitors, AI platform limits, app stores/PWA, pilot facts, language data.
