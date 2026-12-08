@@ -129,7 +129,7 @@ export default async function GuideStep({ params }: { params: Params }) {
                     {step.glossary.map((word) => (
                       <div key={word.id}>
                         <dt lang="pt-PT">{word.term}</dt>
-                        <dd lang={lang}>{word.explanation}</dd>
+                        <dd lang={word.lang}>{word.explanation}</dd>
                       </div>
                     ))}
                   </dl>

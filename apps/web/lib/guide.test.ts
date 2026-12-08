@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
-import bundle from "../../../packages/content-schema/fixtures/valid/expected-bundle.json";
-import { guideLanguages, guideView, splitAtLabel, taskSlug, type CountryBundle } from "./guide";
+import {
+  guideLanguages,
+  guideView,
+  labelTranslation,
+  splitAtLabel,
+  taskSlug,
+  type CountryBundle,
+} from "./guide";
+import { completeRussian, fixture } from "./test-bundles";
 
-const fixture = bundle as unknown as CountryBundle;
+/** The fixture with the ru translation state replaced. */
+function withRussianState(state: { stale: string[]; missing: string[] }): CountryBundle {
+  const copy = completeRussian();
+  copy.tasks["zz.sample-task"]!.translation["ru"] = {
+    status: "machine",
+    reviewed_by: [],
+    ...state,
+  };
+  return copy;
+}
 
 describe("guideView", () => {
   it("shows English to an English interface", () => {
@@ -20,11 +36,38 @@ describe("guideView", () => {
     expect(guide).toMatchObject({ lang: "en", translated: false, title: "Do the sample task" });
   });
 
-  it("uses a translation once the bundle has one, key by key falling back to English", () => {
-    const guide = guideView(fixture, "sample-task", "ru");
+  it("uses a complete, current translation wholly", () => {
+    const guide = guideView(completeRussian(), "sample-task", "ru");
     expect(guide).toMatchObject({ lang: "ru", translated: true, title: "RU Do the sample task" });
     expect(guide?.steps[0]?.title).toBe("RU Open the portal");
-    expect(guide?.steps[1]?.title).toBe("Done"); // missing in ru
+    expect(guide?.steps[1]?.title).toBe("RU Done");
+  });
+
+  it.each([
+    ["a missing key", { stale: [], missing: ["steps.done.title"] }],
+    ["a stale key", { stale: ["steps.open-portal.title"], missing: [] }],
+  ])("shows the whole guide in English, marked untranslated, when ru has %s", (_, state) => {
+    const guide = guideView(withRussianState(state), "sample-task", "ru");
+    expect(guide).toMatchObject({ lang: "en", translated: false, title: "Do the sample task" });
+    expect(guide?.steps.map((step) => step.title)).toEqual(["Open the portal", "Done"]);
+    expect(guide?.steps[0]?.label).toBe("Log in");
+  });
+
+  it("reads the translation state the pipeline wrote (the fixture's ru is partial)", () => {
+    expect(guideView(fixture, "sample-task", "ru")).toMatchObject({
+      lang: "en",
+      translated: false,
+    });
+  });
+
+  it("explains a term in the guide's language, or in English marked as English", () => {
+    const own = guideView(completeRussian({ receipt: "RU Paid." }), "sample-task", "ru");
+    expect(own?.steps[0]?.glossary[0]).toMatchObject({ explanation: "RU Paid.", lang: "ru" });
+    const fallback = guideView(completeRussian({ nif: "RU Tax number." }), "sample-task", "ru");
+    expect(fallback?.steps[0]?.glossary[0]).toMatchObject({
+      explanation: "A document that says you were paid.",
+      lang: "en",
+    });
   });
 
   it("gives a step everything its page shows", () => {
@@ -45,7 +88,12 @@ describe("guideView", () => {
     expect(step?.url).toMatch(/^https:\/\//);
     expect(step?.screenshot?.src).toMatch(/^\/media\/zz\/tasks\/sample-task\/.+\.svg$/);
     expect(step?.glossary).toEqual([
-      { id: "receipt", term: expect.any(String), explanation: expect.stringMatching(/\w/) },
+      {
+        id: "receipt",
+        term: expect.any(String),
+        explanation: expect.stringMatching(/\w/),
+        lang: "en",
+      },
     ]);
   });
 
@@ -55,8 +103,21 @@ describe("guideView", () => {
 });
 
 describe("helpers", () => {
-  it("lists the languages a guide is written in", () => {
-    expect(guideLanguages(fixture, "sample-task")).toEqual(["en", "ru"]);
+  it("lists the languages a guide is shown in: English and complete translations", () => {
+    expect(guideLanguages(completeRussian(), "sample-task")).toEqual(["en", "ru"]);
+  });
+
+  it("does not list a partial or stale translation", () => {
+    expect(guideLanguages(fixture, "sample-task")).toEqual(["en"]);
+    expect(
+      guideLanguages(withRussianState({ stale: ["task.title"], missing: [] }), "sample-task"),
+    ).toEqual(["en"]);
+  });
+
+  it("shows a label's translation only when it differs from the Portuguese", () => {
+    expect(labelTranslation({ labelPt: "Entrar", label: "Log in" })).toBe("Log in");
+    expect(labelTranslation({ labelPt: "Entrar", label: "Entrar" })).toBeUndefined();
+    expect(labelTranslation({ labelPt: "Entrar" })).toBeUndefined();
   });
 
   it("takes the country off a task id", () => {

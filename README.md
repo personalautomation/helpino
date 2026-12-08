@@ -35,7 +35,8 @@ pnpm e2e            # Playwright tests in three layouts (phone, tablet, desktop)
 | `/manifest.webmanifest`, `/sw.js`      | The installable app and its service worker (keeps opened pages for offline use)                                        |
 
 Pages are generated at build time from `content/` through the content pipeline. Interface texts are
-in `apps/web/messages/` (see its README); guides fall back to English until translated.
+in `apps/web/messages/` (see its README); a guide is shown in English until its translation into the
+locale is complete and current.
 
 `pnpm e2e` attaches full-page screenshots of the landing page and a guide step, for every locale in
 every layout, to its HTML report: open `apps/web/test-results-report/index.html` (in CI, the

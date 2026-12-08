@@ -44,5 +44,13 @@
     "title": "You are offline",
     "body": "This page was not saved on this device yet. Pages you opened before still open without a connection.",
     "back": "Go to the home page"
+  },
+  "markdown": {
+    "portalLabel": "Label on the portal, in Portuguese: {label}.",
+    "link": "Link: {url}",
+    "screenshot": "Screenshot ({page}): {capture}",
+    "previous": "Previous step: {link}",
+    "next": "Next step: {link}",
+    "inApp": "Guide in the Helpino app: {path}"
   }
 }

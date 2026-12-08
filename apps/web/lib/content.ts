@@ -45,9 +45,9 @@ export function allGuides(): { country: string; task: string }[] {
 }
 
 /**
- * Every guide read for `locale` (shown in English where it has no translation),
- * or, without a locale, every guide in each language it is written in: the
- * published ones.
+ * Every guide read for `locale` (shown in English where it has no complete,
+ * current translation), or, without a locale, every guide in each language it
+ * is shown in (`guideLanguages`): the published ones.
  */
 export function allGuideViews(locale?: string): GuideView[] {
   return countryBundles().flatMap((bundle) =>

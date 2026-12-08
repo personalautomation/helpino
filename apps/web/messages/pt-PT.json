@@ -44,5 +44,13 @@
     "title": "Está sem ligação",
     "body": "Esta página ainda não foi guardada neste dispositivo. As páginas que já abriu continuam a abrir sem ligação.",
     "back": "Ir para a página inicial"
+  },
+  "markdown": {
+    "portalLabel": "Texto no portal, em português: {label}.",
+    "link": "Ligação: {url}",
+    "screenshot": "Captura de ecrã ({page}): {capture}",
+    "previous": "Passo anterior: {link}",
+    "next": "Passo seguinte: {link}",
+    "inApp": "Guia na app Helpino: {path}"
   }
 }

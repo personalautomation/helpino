@@ -44,5 +44,13 @@
     "title": "Você está sem conexão",
     "body": "Esta página ainda não foi salva neste dispositivo. As páginas que você já abriu continuam abrindo sem conexão.",
     "back": "Ir para a página inicial"
+  },
+  "markdown": {
+    "portalLabel": "Texto no portal, em português: {label}.",
+    "link": "Link: {url}",
+    "screenshot": "Captura de tela ({page}): {capture}",
+    "previous": "Passo anterior: {link}",
+    "next": "Próximo passo: {link}",
+    "inApp": "Guia no app Helpino: {path}"
   }
 }

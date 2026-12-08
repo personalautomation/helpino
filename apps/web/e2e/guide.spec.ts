@@ -86,7 +86,7 @@ test("every step is published as markdown and listed in llms.txt", async ({ page
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     expect(response.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
-    expect(await response.text()).toMatch(/^# Issue a fatura-recibo: step \d+ of \d+\n\n## \S/);
+    expect(await response.text()).toMatch(/^# Issue a fatura-recibo: Step \d+ of \d+\n\n## \S/);
   }
   expect((await request.get(`/i${GUIDE}/nope.en.md`)).status()).toBe(404);
 });
