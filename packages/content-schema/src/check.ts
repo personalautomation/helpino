@@ -29,8 +29,8 @@ import {
  */
 const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d\.)(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d)/g;
 /** The same shape, as the whole digit run on the other side of a comma (a list of NIFs). */
-const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|\.\d)/;
-const NIF_BEFORE_COMMA = /(?<!\d|\d\.)\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
+const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d|\1\d)/;
+const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -784,9 +784,12 @@ class CountryChecker {
           }
         }
       }
+      const hashes = (tfile.data["_hashes"] ?? {}) as Record<string, string>;
       for (const key of state.stale) {
         findings.warning(
-          `${locale}: ${key} is stale (its English text changed since it was translated)`,
+          key in hashes
+            ? `${locale}: ${key} is stale (its English text changed since it was translated)`
+            : `${locale}: ${key} has no recorded hash in _hashes, so it counts as stale`,
           at(tfile, key.split(".")),
         );
       }
@@ -843,15 +846,17 @@ class CountryChecker {
           if (/^,\d/.test(after) && !NIF_AFTER_COMMA.test(after)) continue;
           const separator = match[2] ?? "";
           const grouped = separator !== "";
-          // Grouped, a group of one to three digits before it, or of three
-          // after it, joined by the same separator makes it part of a longer
-          // number (1 123 456 789, +351 217 206 700, 123 456 789 012). Any
-          // other number next to it is separate (NIF 123 456 789 5 times).
+          // Grouped, a full stop or hyphen joining it to another digit makes
+          // it part of a longer code (PT-2025-123-456-789, 217-206-700-0123,
+          // 217 206 700-1), and an international prefix a phone number
+          // (+351 217 206 700, 00351 …, (+351) …; or the match starts with
+          // the prefix: +351 217 207 000). A number next to it after
+          // a space is separate (Passo 2 123 456 789; 123 456 789 100 vezes),
+          // as is every space-grouped number around it: they cannot be told
+          // apart, and a real NIF must not ship.
           if (grouped) {
-            const groupBefore =
-              before.endsWith(separator) && /(?:^|\D)\d{1,3}$/.test(before.slice(0, -1));
-            const groupAfter = after.startsWith(separator) && /^\d{3}(?!\d)/.test(after.slice(1));
-            if (groupBefore || groupAfter) continue;
+            if (/\d[.-]$/.test(before) || /^[.-]\d/.test(after)) continue;
+            if (/(?:\+|(?<!\d)00)(?:\d{1,3}\)?[ \u00A0.-]?)?$/.test(before)) continue;
           }
           let number = raw.replace(/\D/g, "");
           if (this.examples.has(number)) continue;

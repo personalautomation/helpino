@@ -366,7 +366,7 @@ describe("what the bundle would lose or ship wrongly", () => {
     });
     expect(errorsOf(result)).toEqual([]);
     expect(warningsOf(result)).toContainEqual(
-      expect.stringContaining("ru: steps.open-portal.body is stale"),
+      expect.stringContaining("ru: steps.open-portal.body has no recorded hash in _hashes"),
     );
   });
 
@@ -466,6 +466,9 @@ describe("screenshots and examples", () => {
     ["grouped before a 1-digit number", "Use NIF 123 456 789 5 times", "123456789"],
     ["grouped before a year", "Use NIF 123 456 789 2025", "123456789"],
     ["grouped after a year", "Em 2025 123 456 789", "123456789"],
+    ["grouped after a step number", "Passo 2 123 456 789", "123456789"],
+    ["grouped before a 3-digit number", "Use NIF 123 456 789 100 vezes", "123456789"],
+    ["grouped after a 1-digit group", "Use NIF 1 123 456 789", "123456789"],
     ["first in a comma-joined grouped list", "NIFs 123 456 789,999 999 990", "123456789"],
     ["second in a comma-joined grouped list", "NIFs 999 999 990,123 456 789.", "123456789"],
   ])("a real-looking number %s", (_, to, number) => {
@@ -503,9 +506,20 @@ describe("screenshots and examples", () => {
   it.each([
     ["a decimal comma before it", "Use NIF 999999990, rate 0,123456789"],
     ["a decimal comma after it", "Use NIF 999999990, pay 245678901,5 EUR"],
-    ["a longer grouped number", "Use NIF 999999990, ref 123 456 789 012"],
     ["a hyphenated longer number", "Use NIF 999999990, ref 1-123-456-789"],
+    ["a hyphenated code", "Use NIF 999999990, ref PT-2025-217-206-700"],
+    ["a code with a longer last group", "Use NIF 999999990, ref 217-206-700-0123"],
+    ["a phone with an extension", "Use NIF 999999990, call 217 206 700-1"],
     ["an international phone number", "Use NIF 999999990, call +351 217 207 000"],
+    ["a phone with 00351", "Use NIF 999999990, call 00351 217 206 700"],
+    ["a phone with +351 and hyphens", "Use NIF 999999990, call +351 217-206-700"],
+    ["a phone with +351 and full stops", "Use NIF 999999990, call +351 217.206.700"],
+    ["a phone with +351 and a no-break space", "Use NIF 999999990, call +351\u00A0217 206 700"],
+    ["a phone with (+351)", "Use NIF 999999990, call (+351) 217 206 700"],
+    [
+      "a list comma before a longer grouped number",
+      "Use NIF 999999990, ref 245678901,217 207 000 012",
+    ],
   ])("a 9-digit run in %s is no NIF", (_, to) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expect(errorsOf(result)).toEqual([]);
