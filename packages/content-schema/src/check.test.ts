@@ -534,6 +534,12 @@ describe("screenshots and examples", () => {
     ["a phone with +351 and full stops", "Use NIF 999999990, call +351 217.206.700"],
     ["a phone with +351 and a no-break space", "Use NIF 999999990, call +351\u00A0217 206 700"],
     ["a phone with (+351)", "Use NIF 999999990, call (+351) 217 206 700"],
+    ["a quoted phone with +351", 'Use NIF 999999990, call "+351 217 206 700"'],
+    ["a phone with tel:+351", "Use NIF 999999990, call tel:+351 217 206 700"],
+    ["a phone with [+351", "Use NIF 999999990, call [+351 217 206 700]"],
+    ["a quoted phone starting with 351", 'Use NIF 999999990, call "+351 217 207 000"'],
+    ["a Spanish phone with +34", "Use NIF 999999990, call +34 912 345 675"],
+    ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [
       "a list comma before a longer hyphenated number",
       "Use NIF 999999990, ref 245678901,217-207-000-012",
