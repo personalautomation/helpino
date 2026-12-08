@@ -942,7 +942,7 @@ class CountryChecker {
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           skipUntil = end;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? (afterPlus ? " (a phone number? after a country code other than 351, group its digits otherwise: +420 24 567 12 34)" : " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)") : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? (afterPlus ? (raw.startsWith("351") ? " (a phone number? digits after it make it a longer number: write the phone alone, +351 217 207 000)" : " (a phone number? after a country code other than 351, group its digits otherwise: +420 24 567 12 34)") : " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)") : ""}`,
             { file: file.path, line: index + 1 },
           );
         }
@@ -981,7 +981,6 @@ class CountryChecker {
   }
 }
 
-/** Whether a 9-digit number carries a valid NIF check digit (mod 11). */
 /**
  * Whether `after` holds a phone's last group: the match's separator and three
  * digits, with no digit and no further group of three or more after it the
@@ -995,6 +994,7 @@ function lastPhoneGroup(after: string, separator: string): boolean {
   return !/^\d/.test(rest) && !group(rest);
 }
 
+/** Whether a 9-digit number carries a valid NIF check digit (mod 11). */
 export function isNif(digits: string): boolean {
   const sum = [...digits.slice(0, 8)].reduce((total, d, i) => total + Number(d) * (9 - i), 0);
   const rest = sum % 11;

@@ -525,6 +525,12 @@ describe("screenshots and examples", () => {
   it.each([
     ["without a plus sign", "Use NIF 123 456 789", "+351", "group its digits otherwise"],
     ["after a plus sign", "Ligue +421 000 678 123", "group its digits otherwise", "PHONE_CODES"],
+    [
+      "after +351 and a longer run",
+      "saldo +351 234 500 912 345",
+      "write the phone alone",
+      "other than 351",
+    ],
   ])("a refused grouped NIF %s gets its own phone-number hint", (_, to, hint, other) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expect(errorsOf(result)).toHaveLength(1);
