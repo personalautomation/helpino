@@ -128,15 +128,44 @@ test("once the chosen language is forgotten, the start page with no network forg
   await page.locator(".switcher summary").click();
   await page.getByRole("link", { name: "Русский" }).click();
   await openUnderWorker(page, `/ru${FULL_STEP}`);
+  await startLocaleNoted(page, "ru");
+  // Let the reloaded page's own messages settle, so only the one below can note `en`.
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1000);
 
-  // The cookie expires or is cleared: online `/` follows the browser's language again.
+  // The cookie expires or is cleared in another tab: online `/` follows the browser's
+  // language again. This tab, shown again without a reload, tells the worker.
   await context.clearCookies();
-  await page.reload();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await startLocaleNoted(page, "en");
   await context.setOffline(true);
   await page.goto("/");
   await expect(page).toHaveURL(/\/en$/);
   await context.setOffline(false);
+});
+
+test("the server is asked where `/` goes only when the cookie or languages changed", async ({
+  page,
+  context,
+}) => {
+  await openUnderWorker(page, `/en${FULL_STEP}`);
+  await startLocaleNoted(page, "en");
+  const asks: string[] = [];
+  context.on("request", (request) => {
+    if (request.method() === "HEAD" && new URL(request.url()).pathname === "/") {
+      asks.push(request.url());
+    }
+  });
+  await page.reload();
+  await page.goto(`/en${FULL_STEP.replace(/[^/]+$/, "")}`);
+  await page.waitForLoadState("networkidle");
+  expect(asks).toEqual([]);
+
+  // A language chosen: the server is asked again.
+  await page.locator(".switcher summary").click();
+  await page.getByRole("link", { name: "Русский" }).click();
+  await startLocaleNoted(page, "ru");
+  expect(asks.length).toBeGreaterThan(0);
 });
 
 test("a new build replaces the offline pages and keeps the opened ones", async ({

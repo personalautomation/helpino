@@ -12,9 +12,10 @@
 //   matches the build's assets.
 // - `helpino-pages`: the pages and assets the person opened. It outlives builds, so a deploy
 //   does not lose the guides they saved, and keeps the newest MAX_PAGES entries. It also
-//   holds the locale the start page (`/`) opens in online: on every page load the worker
-//   asks the server where `/` goes (proxy.ts: the switcher's cookie, else Accept-Language),
-//   so with no network `/` opens in the same one.
+//   holds the locale the start page (`/`) opens in online: when a shown page's cookie or
+//   languages differ from those last noted, the worker asks the server where `/` goes
+//   (proxy.ts: the switcher's cookie, else Accept-Language), so with no network `/` opens
+//   in the same one.
 
 const params = new URL(self.location.href).searchParams;
 const VERSION = params.get("v") || "0";
@@ -27,6 +28,7 @@ const PAGES_CACHE = "helpino-pages";
 const MAX_PAGES = 200;
 // Synthetic keys: the fetch handler never sees `/__` paths, and the trimming skips them.
 const START_KEY = "/__sw/start";
+const INPUTS_HEADER = "x-helpino-inputs";
 const isOwnKey = (request) => new URL(request.url).pathname.startsWith("/__sw/");
 
 const offlinePage = (locale) => `/${locale}/offline`;
@@ -54,9 +56,11 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Every page load asks the worker to note where `/` goes online (components/service-worker.tsx).
+// A shown page asks the worker to note where `/` goes online, with what that depends on as
+// the page sees it (components/service-worker.tsx).
 self.addEventListener("message", (event) => {
-  if (event.data?.noteStartLocale === true) event.waitUntil(noteStartLocale());
+  const inputs = event.data?.noteStartLocale;
+  if (typeof inputs === "string") event.waitUntil(noteStartLocale(inputs));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -118,18 +122,27 @@ async function keep(request, response) {
   await Promise.all(keys.slice(0, -MAX_PAGES).map((key) => cache.delete(key)));
 }
 
+/** Numbers each ask, so only the latest one is kept, whichever answer comes back last. */
+let asks = 0;
+
 /**
  * Asks the server where `/` goes, with the browser's own cookie and Accept-Language, and
- * keeps that locale. HEAD: only the redirect's target is needed. The worker's own requests
- * do not pass through its fetch handler.
+ * keeps that locale, unless the page's inputs (the switcher's cookie and the browser's
+ * languages) are those of the locale already kept: a guide view then costs no extra request.
+ * HEAD: only the redirect's target is needed. The worker's own requests do not pass through
+ * its fetch handler.
  */
-async function noteStartLocale() {
+async function noteStartLocale(inputs) {
+  const cache = await caches.open(PAGES_CACHE);
+  const kept = await cache.match(START_KEY);
+  if (kept?.headers.get(INPUTS_HEADER) === inputs) return;
+  const ask = ++asks;
   try {
     const response = await fetch("/", { method: "HEAD", cache: "no-store" });
     const locale = localeOf(new URL(response.url).pathname);
-    if (!response.ok || !locale) return;
-    const cache = await caches.open(PAGES_CACHE);
-    await cache.put(START_KEY, new Response(locale));
+    // A later ask (a language chosen meanwhile) wins, even when its answer came first.
+    if (ask !== asks || !response.ok || !locale) return;
+    await cache.put(START_KEY, new Response(locale, { headers: { [INPUTS_HEADER]: inputs } }));
   } catch {
     // No network: the last locale noted stays.
   }

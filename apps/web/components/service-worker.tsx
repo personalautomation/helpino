@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { LOCALES } from "@/i18n/locales";
+import { LOCALE_COOKIE, LOCALES } from "@/i18n/locales";
 
 /**
  * The worker's address carries the build and the locales: a new build is a new
@@ -13,23 +13,44 @@ const SCRIPT_URL = `/sw.js?${new URLSearchParams({
   locales: LOCALES.join(","),
 })}`;
 
+/** What `/` depends on, as the page sees it: the switcher's cookie and the browser's languages. */
+function startInputs(): string {
+  const chosen = new RegExp(`(?:^|; )${LOCALE_COOKIE}=([^;]*)`).exec(document.cookie)?.[1];
+  return `${chosen ?? ""}|${navigator.languages.join(",")}`;
+}
+
 /**
- * Registers `/sw.js`, which keeps opened pages for use without a network, and
- * asks it on every load to note the locale `/` opens in online, so with no network `/`
- * opens in the same one, also once the cookie is gone or the browser's language changed.
+ * Registers `/sw.js`, which keeps opened pages for use without a network. Each time the
+ * page is shown (loaded, restored from the back/forward cache, or its tab brought back) it
+ * asks the worker to note the locale `/` opens in online, so with no network `/` opens in
+ * the same one, also once the cookie is gone or the browser's language changed. The worker
+ * asks the server only when these inputs changed.
  */
 export function ServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
+    let worker: ServiceWorker | null = null;
+    const note = () => {
+      if (document.visibilityState === "visible") {
+        worker?.postMessage({ noteStartLocale: startInputs() });
+      }
+    };
     navigator.serviceWorker
       .register(SCRIPT_URL, { scope: "/" })
       .then(() => navigator.serviceWorker.ready)
       .then((registration) => {
-        registration.active?.postMessage({ noteStartLocale: true });
+        worker = registration.active;
+        note();
       })
       .catch(() => {
         // Without it the app works as a plain website.
       });
+    window.addEventListener("pageshow", note);
+    document.addEventListener("visibilitychange", note);
+    return () => {
+      window.removeEventListener("pageshow", note);
+      document.removeEventListener("visibilitychange", note);
+    };
   }, []);
   return null;
 }
