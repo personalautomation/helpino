@@ -912,12 +912,14 @@ class CountryChecker {
           // cannot be told apart, and a real NIF must not ship.
           // After a bare `+` the match starts with the country code. Any code
           // other than Portugal's is read as a NIF, whatever joins its groups.
-          // With 351 the match is a phone when the phone's last group follows
+          // With 351 the match is a phone when it holds nine digits (351 and
+          // the phone's first two groups), the phone's last group follows
           // it through the match's separator, and neither a digit nor another
           // group of three or more digits through that separator comes after
           // (+351 217 207 000; +351 217 207 000-123 and +351 234 500 912-345,
           // the part after the hyphen being another number); otherwise
-          // (+351 234 500 912 345, +351 217 207 000123) it is read as a NIF.
+          // (+351 234 500 912 345, +351 217 207 000123, +351 217 207 00 123)
+          // it is read as a NIF or NISS.
           const afterPlus = grouped && /(?:^|[^\w+])\+$/.test(before);
           if (afterPlus) {
             const phone =
