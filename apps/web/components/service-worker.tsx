@@ -31,9 +31,6 @@ export function ServiceWorker() {
     if (!("serviceWorker" in navigator)) return;
     const post = (registration: ServiceWorkerRegistration | undefined) => {
       if (document.visibilityState !== "visible") return;
-      // A new build's worker on its way takes the page over and is told then (below); the
-      // old one would only ask the server once more under the build it is leaving.
-      if (registration?.installing || registration?.waiting) return;
       registration?.active?.postMessage({ noteStartLocale: startInputs() });
     };
     // Tells the worker active now, not one found earlier (a deploy while the tab stays open
@@ -51,6 +48,7 @@ export function ServiceWorker() {
       .catch(() => {})
       .then(note);
     // A worker that takes the page over (the first one, or a new build's) is told at once.
+    // After a deploy the old one may have been told just before: one extra ask, once.
     navigator.serviceWorker.addEventListener("controllerchange", note);
     window.addEventListener("pageshow", note);
     document.addEventListener("visibilitychange", note);

@@ -31,23 +31,37 @@ const startKey = (page: Page) =>
     return stored?.headers.get("x-helpino-key") ?? null;
   });
 
-// Counts the messages the page sends its worker, so a test can wait for them.
+// Counts the messages the page sends its worker, and keeps the page's own (first)
+// register() call, so a test can wait for either.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
+    const w = window as { pagePosts?: number; pageRegistered?: Promise<unknown> };
+    w.pagePosts = 0;
     const worker = ServiceWorker.prototype;
     const postMessage = worker.postMessage;
-    const w = window as { pagePosts?: number };
-    w.pagePosts = 0;
     worker.postMessage = function (this: ServiceWorker, ...args: [unknown]) {
       w.pagePosts = (w.pagePosts ?? 0) + 1;
       return postMessage.apply(this, args);
     } as typeof postMessage;
+    const container = ServiceWorkerContainer.prototype;
+    const register = container.register;
+    container.register = function (this: ServiceWorkerContainer, ...args) {
+      const done = register.apply(this, args);
+      w.pageRegistered ??= done.catch(() => undefined);
+      return done;
+    } as typeof register;
   });
 });
 
-/** Resolves once a shown page has sent its worker the message it sends on loading. */
+/** Resolves once the page has sent its worker a message: any, a showing's or a test's. */
 const pageMessagesSent = (page: Page) =>
   page.waitForFunction(() => ((window as { pagePosts?: number }).pagePosts ?? 0) > 0);
+
+/** Resolves once the page's own register() has settled. */
+const pageRegistered = async (page: Page) => {
+  await page.waitForFunction(() => "pageRegistered" in window);
+  await page.evaluate(() => (window as { pageRegistered?: Promise<unknown> }).pageRegistered);
+};
 
 /** Asks the active worker to note where `/` goes, as a shown page does; returns the inputs. */
 const askWorker = async (page: Page) => {
@@ -238,7 +252,8 @@ test("a new build replaces the offline pages and keeps the opened ones", async (
   // A cache of an earlier worker, and the worker of the next build.
   await page.evaluate(() => caches.open("helpino-v1"));
   // The page registers its own worker once hydrated; under load that can come late and
-  // replace the next build's worker below. askWorker above waited for it to finish.
+  // replace the next build's worker below. Let it settle first.
+  await pageRegistered(page);
   await page.evaluate(
     (locales) => navigator.serviceWorker.register(`/sw.js?v=e2e-next&locales=${locales}`),
     LOCALES.join(","),
@@ -266,6 +281,8 @@ test("the kept pages are bounded, and the start language survives the trimming",
   page,
 }) => {
   await openUnderWorker(page, `/en${FULL_STEP}`);
+  // The start language is kept before the trimming that has to spare it.
+  await startLocaleNoted(page, "en");
   // MAX_PAGES in public/sw.js.
   const cap = 200;
   await page.evaluate(async (count) => {
@@ -273,7 +290,6 @@ test("the kept pages are bounded, and the start language survives the trimming",
     for (let i = 0; i < count; i++) await cache.put(`/filler/${i}`, new Response(""));
   }, cap + 20);
   await page.reload();
-  await startLocaleNoted(page, "en");
   const kept = async () =>
     page.evaluate(async () => {
       const cache = await caches.open("helpino-pages");
