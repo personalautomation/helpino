@@ -21,6 +21,64 @@ import {
   type TaskFile,
 } from "./types.ts";
 
+/**
+ * A number shaped like a NIF (9 digits) or a NISS (11), written together or in
+ * groups of three with one kind of separator (space, no-break space, full stop
+ * or hyphen), see scanText. Group 2 is the separator. A comma next to it is
+ * judged in scanText (a list or a decimal). The match is a lookahead, so
+ * matches overlap: a group of three before a NIF (100 123 456 789) does not
+ * hide it.
+ */
+const NUMBER_LIKE_NIF =
+  /(?<!\d)(?<!\d\.)(?=(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d))/g;
+/** The same shape, as the whole digit run on the other side of a comma (a list of NIFs). */
+const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d)/;
+const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
+/**
+ * Country codes taken for a phone prefix before a grouped number (+351 217 206
+ * 700, +34 912 345 678, +48 …): Portugal and its neighbours, the countries
+ * most of its residents come from, and the Portuguese-speaking ones. Not every
+ * one writes its phones in three groups of three (+44 has ten digits), so a
+ * real NIF after one of them passes; a `+` with any other digits is not taken
+ * for a phone (saldo +100 245 678 901). A phone with a code not listed here
+ * that is refused by chance has its code added. Only 351 is also read as the
+ * start of a match, and only before the phone's last group (+351 217 207 000,
+ * in scanText); a refused phone whose other three-digit code starts a valid
+ * NIF is grouped otherwise (+420 24 567 12 34), since telling it from a longer
+ * number led nowhere. A run joined by full stops is never read (no match).
+ */
+const PHONE_CODES = [
+  "351",
+  "34",
+  "33",
+  "31",
+  "32",
+  "40",
+  "41",
+  "44",
+  "48",
+  "212",
+  "244",
+  "245",
+  "258",
+  "352",
+  "353",
+  "359",
+  "380",
+  "385",
+  "420",
+  "421",
+  "995",
+];
+/**
+ * An international prefix before a grouped number: `+` and one of PHONE_CODES,
+ * or 00351 (00 and another code reads as a document number: 0034, 001), as a
+ * word of its own: after the line's start or any sign but a letter or digit (a
+ * space, `(`, a quote, `tel:`).
+ */
+const PHONE_PREFIX = new RegExp(
+  `(?:^|[^\\w+])(?:\\+(?:${PHONE_CODES.join("|")})|00351)\\)?[ \\u00A0.-]?$`,
+);
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -30,6 +88,10 @@ interface KeySpec {
   optional: Set<string>;
   /** Keys under these prefixes belong to a file that broke its schema: not reported as unknown. */
   unchecked?: string[];
+  /** Keys whose ICU arguments the caller checks itself; every other key may have none. */
+  ownArguments?: (key: string) => boolean;
+  /** The bundle records this file's stale keys, so the app shows English for them (tasks only). */
+  fallsBack?: boolean;
 }
 
 export interface Summary {
@@ -295,7 +357,11 @@ class CountryChecker {
 
     const instruction = task.instruction?.valid ? task.instruction.file : undefined;
     if (!instruction) return;
-    this.checkInstruction(task, id, instruction, actions, sources);
+    // The event a variant's `when` reads: null when the task has no trigger,
+    // undefined when the trigger's event is unknown or broken (reported above).
+    const trigger = data.trigger ? this.country.events.get(data.trigger.event) : undefined;
+    const event = !data.trigger ? null : trigger?.valid ? trigger.file.data : undefined;
+    this.checkInstruction(task, id, instruction, actions, sources, event);
     const english = task.strings.get(SOURCE_LOCALE);
     if (english?.valid) this.checkTaskStrings(task, id, taskFile, instruction, english.file);
   }
@@ -314,9 +380,20 @@ class CountryChecker {
     this.checkEventVars(file, ["trigger", "when"], data.trigger.when, event.file.data);
   }
 
-  private checkEventVars(file: YamlFile, path: DataPath, logic: unknown, event: EventFile): void {
+  /** `event` null: nothing gives the logic an event, so any `event.*` it reads is undefined. */
+  private checkEventVars(
+    file: YamlFile,
+    path: DataPath,
+    logic: unknown,
+    event: EventFile | null,
+  ): void {
     for (const field of eventVariables(logic)) {
-      if (!(field in event.fields)) {
+      if (event === null) {
+        this.findings.error(
+          `event.${field} is read, but the task has no trigger event to read it from`,
+          at(file, path),
+        );
+      } else if (!(field in event.fields)) {
         this.findings.error(`event.${field} is not a field of event "${event.id}"`, at(file, path));
       }
     }
@@ -328,6 +405,7 @@ class CountryChecker {
     file: YamlFile<InstructionFile>,
     actions: Set<string>,
     sources: Set<string>,
+    event: EventFile | null | undefined,
   ): void {
     const { country, findings } = this;
     const data = file.data;
@@ -359,6 +437,13 @@ class CountryChecker {
       const name = `step "${step.id}"`;
       this.uniqueIds(file, [...path, "branches"], step.branches ?? [], "branch");
       this.uniqueIds(file, [...path, "variants"], step.variants ?? [], "variant");
+      // A variant reads the same event as the task's trigger: a field it
+      // does not have, or no trigger at all, makes the variant never match.
+      if (event !== undefined) {
+        step.variants?.forEach((variant, v) => {
+          this.checkEventVars(file, [...path, "variants", v, "when"], variant.when, event);
+        });
+      }
       step.branches?.forEach((branch, b) => {
         if (
           branch.goto_step !== undefined &&
@@ -551,7 +636,12 @@ class CountryChecker {
       }
     });
 
-    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, { required, optional });
+    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, {
+      required,
+      optional,
+      ownArguments: (key) => key.startsWith("steps."),
+      fallsBack: true,
+    });
 
     // A variant must change something; ICU arguments must exist for their step.
     const flat = flattenStrings(english.data);
@@ -584,10 +674,24 @@ class CountryChecker {
 
   private checkRules(): void {
     const { country, findings } = this;
+    // The bundle keys rules by tax year and id, so a second file with the
+    // same id in the same year would silently replace the first. The same id
+    // in another year is that rule's version for that year.
+    const seen = new Map<string, string>();
     for (const rule of country.rules) {
       if (!rule.valid) continue;
       const { file } = rule;
       const data = file.data;
+      const key = `${data.tax_year}/${data.id}`;
+      const first = seen.get(key);
+      if (first !== undefined) {
+        findings.error(
+          `rule id "${data.id}" is already used for tax year ${data.tax_year} by ${first}`,
+          at(file, ["id"]),
+        );
+      } else {
+        seen.set(key, file.path);
+      }
       const year = /\/rules\/(\d{4})\//.exec(file.path)?.[1];
       if (data.country !== country.id) {
         findings.error(`country "${data.country}" must be "${country.id}"`, at(file, ["country"]));
@@ -678,6 +782,17 @@ class CountryChecker {
         );
       }
     }
+    // Arguments: the app fills in only those a key's text is given (a step's
+    // {ui_label}); any other it shows as written.
+    for (const [key, text] of flat) {
+      if (spec.ownArguments?.(key)) continue;
+      for (const argument of icuArguments(text)) {
+        findings.error(
+          `{${argument}} in ${key} is not defined: only a step's texts take arguments`,
+          at(file, key.split(".")),
+        );
+      }
+    }
     for (const [locale, translation] of strings) {
       if (locale === SOURCE_LOCALE) continue;
       const tfile = translation.file;
@@ -685,14 +800,44 @@ class CountryChecker {
         findings.error(`"${locale}" is not a pilot locale`, { file: tfile.path });
         continue;
       }
+      const locales = this.country.country?.valid
+        ? this.country.country.file.data.locales
+        : undefined;
+      if (locales && !locales.includes(locale)) {
+        findings.error(
+          `"${locale}" is not among the locales of ${this.country.id} (country.yaml)`,
+          { file: tfile.path },
+        );
+        continue;
+      }
       if (!translation.valid) continue;
       if (!("_meta" in tfile.data)) {
         findings.error("a translation needs _meta (source, status, reviewed_by)", at(tfile));
       }
       const state = classifyTranslation(file.data, tfile.data);
+      // A translation may only use the arguments its English text uses: the
+      // app fills in those, and shows any other as written. Where the bundle
+      // records stale keys (task strings), a stale or orphan key is not shown
+      // (English is), so it is only warned about below.
+      const unshown = new Set(spec.fallsBack ? [...state.stale, ...state.orphan] : []);
+      for (const [key, text] of flattenStrings(tfile.data)) {
+        if (unshown.has(key)) continue;
+        const allowed = new Set(icuArguments(flat.get(key) ?? ""));
+        for (const argument of icuArguments(text)) {
+          if (!allowed.has(argument)) {
+            findings.error(
+              `${locale}: {${argument}} in ${key} is not in its English text`,
+              at(tfile, key.split(".")),
+            );
+          }
+        }
+      }
+      const hashes = (tfile.data["_hashes"] ?? {}) as Record<string, string>;
       for (const key of state.stale) {
         findings.warning(
-          `${locale}: ${key} is stale (its English text changed since it was translated)`,
+          Object.hasOwn(hashes, key)
+            ? `${locale}: ${key} is stale (its English text changed since it was translated)`
+            : `${locale}: ${key} has no recorded hash in _hashes, so it counts as stale`,
           at(tfile, key.split(".")),
         );
       }
@@ -734,14 +879,78 @@ class CountryChecker {
     for (const file of this.allFiles()) {
       verifyMarkers += file.text.match(/\[VERIFY\]/g)?.length ?? 0;
       file.text.split("\n").forEach((line, index) => {
-        for (const match of line.matchAll(/(?<![\d.,])(\d{9}|\d{11})(?![\d.,])/g)) {
-          const number = match[1] ?? "";
-          if (!this.examples.has(number)) {
-            this.findings.error(
-              `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml`,
-              { file: file.path, line: index + 1 },
-            );
+        // 9 or 11 digits, written together or in groups of three (NIF
+        // 123 456 789, NISS 123 456 789 01). Sentence punctuation after it
+        // does not hide it; a digit run that is part of a longer or decimal
+        // number is not one. Grouped, it counts only with a valid check
+        // digit, since phone numbers are written the same way (300 502 502).
+        // Matches overlap; one taken as an example (or refused) ends where
+        // the next number may start: a window inside it would read a number
+        // that is not there (999 999 990 101 → 999990101). A window inside a
+        // phone or code is still read, so a longer number that only starts
+        // like one does not hide a NIF (+351 100 245 678 901).
+        let skipUntil = 0;
+        for (const match of line.matchAll(NUMBER_LIKE_NIF)) {
+          if (match.index < skipUntil) continue;
+          const raw = match[1] ?? "";
+          const end = match.index + raw.length;
+          const before = line.slice(0, match.index);
+          const after = line.slice(end);
+          // A comma joins a list of NIFs (245678901,123 456 789); next to any
+          // other digit run it is a decimal comma (0,123456789; 245678901,50).
+          if (/\d,$/.test(before) && !NIF_BEFORE_COMMA.test(before)) continue;
+          if (/^,\d/.test(after) && !NIF_AFTER_COMMA.test(after)) continue;
+          const separator = match[2] ?? "";
+          const grouped = separator !== "";
+          // Grouped, a full stop or hyphen joining it to another digit makes
+          // it part of a longer code (PT-2025-123-456-789, 217-206-700-0123,
+          // 217 206 700-1), and an international prefix a phone number
+          // (+351 217 206 700, 00351 …, (+351) …; or the match starts with
+          // Portugal's prefix: +351 217 207 000), see PHONE_PREFIX. A number next to
+          // it after a space is separate (Passo 2 123 456 789; 123 456 789
+          // 100 vezes), as is every space-grouped number around it: they
+          // cannot be told apart, and a real NIF must not ship.
+          // After a bare `+` the match starts with the country code. Any code
+          // other than Portugal's is read as a NIF or NISS, whatever joins its
+          // groups. With 351 the match is a phone when it holds nine digits (351 and
+          // the phone's first two groups), the phone's last group follows
+          // it through the match's separator, and neither a digit nor another
+          // group of three or more digits through that separator comes after
+          // (+351 217 207 000; +351 217 207 000-123 and +351 234 500 912-345,
+          // the part after the hyphen being another number); otherwise
+          // (+351 234 500 912 345, +351 217 207 000123, +351 217 207 00 123)
+          // it is read as a NIF or NISS.
+          const afterPlus = grouped && /(?:^|[^\w+])\+$/.test(before);
+          if (afterPlus) {
+            const phone =
+              raw.startsWith("351") &&
+              raw.replace(/\D/g, "").length === 9 &&
+              lastPhoneGroup(after, separator);
+            if (phone) continue;
+          } else if (grouped) {
+            const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
+            if (code || PHONE_PREFIX.test(before)) continue;
           }
+          let number = raw.replace(/\D/g, "");
+          if (this.examples.has(number)) {
+            skipUntil = end;
+            continue;
+          }
+          // "NIF 999 999 990 15 days": a NIF and a number, unless it is a valid NISS.
+          if (grouped && number.length === 11) {
+            const nif = number.slice(0, 9);
+            if (this.examples.has(nif)) {
+              skipUntil = end - 3;
+              continue;
+            }
+            if (!isNiss(number)) number = nif;
+          }
+          if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
+          skipUntil = end;
+          this.findings.error(
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? (afterPlus ? (raw.startsWith("351") ? " (a phone number? after +351 write its nine digits in three groups with one separator and no further group of three or more digits after them: +351 217 207 000)" : " (a phone number? after a country code other than 351, group its digits otherwise: +420 24 567 12 34)") : " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)") : ""}`,
+            { file: file.path, line: index + 1 },
+          );
         }
       });
     }
@@ -776,6 +985,33 @@ class CountryChecker {
     ];
     for (const entry of loaded) if (entry) yield entry.file;
   }
+}
+
+/**
+ * Whether `after` holds a phone's last group: the match's separator and three
+ * digits, with no digit and no further group of three or more after it the
+ * same way (+351 217 207 000 5 dias is a phone; +351 217 207 000 123 is not).
+ */
+function lastPhoneGroup(after: string, separator: string): boolean {
+  const group = (text: string) =>
+    text.startsWith(separator) && /^\d{3}/.test(text.slice(separator.length));
+  if (!group(after)) return false;
+  const rest = after.slice(separator.length + 3);
+  return !/^\d/.test(rest) && !group(rest);
+}
+
+/** Whether a 9-digit number carries a valid NIF check digit (mod 11). */
+export function isNif(digits: string): boolean {
+  const sum = [...digits.slice(0, 8)].reduce((total, d, i) => total + Number(d) * (9 - i), 0);
+  const rest = sum % 11;
+  return (rest < 2 ? 0 : 11 - rest) === Number(digits[8]);
+}
+
+/** Whether an 11-digit number carries a valid NISS check digit. */
+export function isNiss(digits: string): boolean {
+  const weights = [29, 23, 19, 17, 13, 11, 7, 5, 3, 2];
+  const sum = weights.reduce((total, w, i) => total + Number(digits[i]) * w, 0);
+  return 9 - (sum % 10) === Number(digits[10]);
 }
 
 /** Field names read through `{"var": "event.<field>"}` anywhere in a JsonLogic expression. */

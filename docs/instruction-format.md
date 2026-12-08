@@ -252,7 +252,8 @@ steps:
 
 English must hold the text of every step (`title`, plus `checkpoint` and `ui_label` where the step
 needs them), before-you-start item, action and branch, and nothing else: an unknown key is an
-error. In step texts, `{ui_label}` is the only argument, and only on steps with `ui_label_pt`.
+error. In step texts, `{ui_label}` is the only argument, and only on steps with `ui_label_pt`;
+outside the step texts — in task, glossary and event strings alike — no argument is defined.
 
 ```yaml
 # strings/ru.yaml
@@ -278,7 +279,10 @@ task:
   translation labelled as such) until it is reviewed. The bundle carries the stale and missing
   keys per locale for that fallback.
 - The English file has no `_meta` or `_hashes`; a translation must have `_meta`. Translation file
-  names are pilot locales.
+  names are pilot locales listed in the country's `locales`, and a translated text uses only the
+  arguments of its English text (in task strings, stale and orphan keys, which the app replaces
+  with English, are only warned about; glossary and event translations have no such fallback, so
+  every key is checked).
 - Placeholders use ICU MessageFormat (`{ui_label}`, plurals, dates) — rendered by `next-intl`.
 - Official terms are never translated inline; they are referenced from the glossary.
 
@@ -302,7 +306,24 @@ terms:
 
 Every term has an English explanation in `glossary/en.yaml`. `example` values are the only 9- or
 11-digit numbers allowed anywhere in content: `content:check` refuses anything that looks like a
-real NIF or NISS.
+real NIF or NISS: written together, also when a full stop follows it or a comma joins it to another
+(`245678901,123456789`); or in groups of three (`123 456 789`, separated by spaces, no-break spaces,
+full stops or hyphens) when its check digit is valid, since phone numbers are written the same way
+(`300 502 502`). Digits that are part of a decimal (`0,123456789`), of a longer code joined by full
+stops or hyphens (`PT-2025-123-456-789`, `217 206 700-1`) or of a phone number with its
+international prefix (`+351 217 206 700`, `(+351) …`, `"+351 …"`, `+34 …`, `+420 …`: only the
+country codes listed in `PHONE_CODES` of `check.ts`, so `+100 …` is no prefix, and a phone with a
+code not listed there that is refused by chance has its code added; right after a bare `+`, only
+`351` followed by the phone's last group, with the same separator throughout, is read as a phone, so
+after another three-digit code (`+421 000 678 123`, also with hyphens) a valid NIF made of the code
+and the digits after it is refused, and the phone is grouped otherwise, `+420 24 567 12 34`; before
+a longer run (`+351 234 500 912 345`) such a NIF is refused too: put no further group of three or
+more digits after the phone's nine digits; a run joined by full stops, `+421.000.678.123`, is read
+as a code and not checked; of the `00` forms only `00351`, since `0034` or `001` reads as a document
+number) are not one. A number next to it after a space is a separate number (`Passo 2 123 456 789`),
+so a longer number grouped with spaces is refused when a valid NIF sits in it, even after a prefix
+(`+351 100 123 456 789`); a phone number refused by chance is written with its international prefix,
+such as `+351`.
 
 ```yaml
 # glossary/ru.yaml
@@ -317,7 +338,7 @@ nif: Налоговый номер (Número de Identificação Fiscal).
 `pnpm content:build` validates first and refuses broken content, then writes one JSON bundle per
 country, `build/content/<country>.json` (not committed): `schema_version`, `country`, `glossary`
 (sources, terms, explanations per locale), `events`, `tasks` (task, instruction, strings per locale,
-translation state per locale) and `rules`. Media paths are relative to `content/`; keys are sorted
+translation state per locale) and `rules` (by tax year, then id). Media paths are relative to `content/`; keys are sorted
 and there are no timestamps, so the same content gives the same bytes.
 
 From the bundle the app builds:

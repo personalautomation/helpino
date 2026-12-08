@@ -77,73 +77,75 @@
     }
   },
   "rules": {
-    "zz.ss-independent": {
-      "applies_when": {
-        "==": [
-          {
-            "var": "profile.independent_activity"
-          },
-          true
-        ]
-      },
-      "country": "zz",
-      "id": "zz.ss-independent",
-      "on_event": [
-        {
-          "event": "payment_received",
-          "update": [
+    "2026": {
+      "zz.ss-independent": {
+        "applies_when": {
+          "==": [
             {
-              "add": {
-                "var": "event.amount"
-              },
-              "key": {
-                "quarter": [
-                  {
-                    "var": "event.date"
-                  }
-                ]
-              },
-              "ledger": "ss_income_services"
-            }
-          ],
-          "when": {
-            ">": [
-              {
-                "var": "event.amount"
-              },
-              0
-            ]
-          }
-        }
-      ],
-      "params": {
-        "contribution_rate": {
-          "source": "ss-guia-independentes",
-          "value": 0.214
+              "var": "profile.independent_activity"
+            },
+            true
+          ]
         },
-        "relevant_income_share_services": {
-          "source": "ss-guia-independentes",
-          "value": 0.7
-        }
-      },
-      "schedules": [
-        {
-          "due": {
-            "last_day_of_month_after_quarter": []
+        "country": "zz",
+        "id": "zz.ss-independent",
+        "on_event": [
+          {
+            "event": "payment_received",
+            "update": [
+              {
+                "add": {
+                  "var": "event.amount"
+                },
+                "key": {
+                  "quarter": [
+                    {
+                      "var": "event.date"
+                    }
+                  ]
+                },
+                "ledger": "ss_income_services"
+              }
+            ],
+            "when": {
+              ">": [
+                {
+                  "var": "event.amount"
+                },
+                0
+              ]
+            }
+          }
+        ],
+        "params": {
+          "contribution_rate": {
+            "source": "ss-guia-independentes",
+            "value": 0.214
           },
-          "every": "quarter",
-          "task": "zz.sample-task"
-        }
-      ],
-      "sources": [
-        {
-          "checked_on": null,
-          "id": "ss-guia-independentes",
-          "url": "https://www.seg-social.pt/ptss/pssd/documento/cmc1xyfxz00dekl2ynxz676sw"
-        }
-      ],
-      "status": "unverified",
-      "tax_year": 2026
+          "relevant_income_share_services": {
+            "source": "ss-guia-independentes",
+            "value": 0.7
+          }
+        },
+        "schedules": [
+          {
+            "due": {
+              "last_day_of_month_after_quarter": []
+            },
+            "every": "quarter",
+            "task": "zz.sample-task"
+          }
+        ],
+        "sources": [
+          {
+            "checked_on": null,
+            "id": "ss-guia-independentes",
+            "url": "https://www.seg-social.pt/ptss/pssd/documento/cmc1xyfxz00dekl2ynxz676sw"
+          }
+        ],
+        "status": "unverified",
+        "tax_year": 2026
+      }
     }
   },
   "schema_version": 2,

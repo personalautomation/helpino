@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkContent, MAX_MEDIA_BYTES } from "./check.ts";
@@ -280,6 +280,135 @@ describe("references must resolve (AC4)", () => {
   });
 });
 
+describe("what the bundle would lose or ship wrongly", () => {
+  it("two rule files with the same id in one tax year", () => {
+    const root = fixtureCopy();
+    const rules = join(root, "content/zz/rules/2026");
+    copyFileSync(join(rules, "ss-independent.yaml"), join(rules, "ss-independent-copy.yaml"));
+    expectOneError(
+      checkContent(root),
+      'rule id "zz.ss-independent" is already used for tax year 2026 by',
+    );
+  });
+
+  it("the same rule id in another tax year is that year's version", () => {
+    const root = fixtureCopy();
+    const rules = join(root, "content/zz/rules");
+    mkdirSync(join(rules, "2025"));
+    const text = readFileSync(join(rules, "2026/ss-independent.yaml"), "utf8");
+    writeFileSync(
+      join(rules, "2025/ss-independent.yaml"),
+      text.replace("tax_year: 2026", "tax_year: 2025"),
+    );
+    expect(errorsOf(checkContent(root))).toEqual([]);
+  });
+
+  it("a variant reading an event field that does not exist", () => {
+    const result = checkWith({
+      file: `${TASK}/instruction.yaml`,
+      from: '{ "var": "profile.short" }',
+      to: '{ "var": "event.has_invoce" }',
+    });
+    expectOneError(
+      result,
+      "instruction.yaml:",
+      'event.has_invoce is not a field of event "payment_received"',
+    );
+  });
+
+  it("a variant reading the event of a task without a trigger", () => {
+    const result = checkWith(
+      { file: `${TASK}/task.yaml`, from: /trigger:\n(?: {2}.*\n)+/, to: "" },
+      {
+        file: `${TASK}/instruction.yaml`,
+        from: '{ "var": "profile.short" }',
+        to: '{ "var": "event.has_invoice" }',
+      },
+    );
+    expectOneError(result, "instruction.yaml:", "event.has_invoice is read, but the task has no");
+  });
+
+  it("a variant reading a field the event has", () => {
+    const result = checkWith({
+      file: `${TASK}/instruction.yaml`,
+      from: '{ "var": "profile.short" }',
+      to: '{ "var": "event.has_invoice" }',
+    });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it("a translation using an argument its English text does not", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/ru.yaml`,
+      from: "RU Tap {ui_label}.",
+      to: "RU Tap {ui_lable}.",
+    });
+    expectOneError(result, "ru.yaml:", "ru: {ui_lable} in steps.");
+  });
+
+  it("a stale translation keeping an argument its new English text dropped is only a warning", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "body: Tap {ui_label}.",
+      to: "body: Tap the button.",
+    });
+    expect(errorsOf(result)).toEqual([]);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining("ru: steps.open-portal.body is stale"),
+    );
+  });
+
+  it("a task translation key with no recorded hash is stale, so a wrong argument in it is only a warning", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/ru.yaml`,
+      from: / {2}steps\.open-portal\.body: \w+\n([^]*)RU Tap \{ui_label\}/,
+      to: "$1RU Tap {ui_lable}",
+    });
+    expect(errorsOf(result)).toEqual([]);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining("ru: steps.open-portal.body has no recorded hash in _hashes"),
+    );
+  });
+
+  it("a stale glossary translation, which the app cannot fall back from, has its arguments checked", () => {
+    const root = fixtureCopy();
+    writeFileSync(
+      join(root, "content/zz/glossary/ru.yaml"),
+      "_meta: { source: en, status: machine, reviewed_by: [] }\n" +
+        "_hashes: { nif: 0123456789ab, receipt: 0123456789ab }\n" +
+        "nif: RU Налог {term}\nreceipt: RU Документ\n",
+    );
+    expectOneError(
+      checkContent(root),
+      "glossary/ru.yaml:",
+      "ru: {term} in nif is not in its English text",
+    );
+  });
+
+  it("an argument in glossary or event strings", () => {
+    expectOneError(
+      checkWith({ file: "content/zz/glossary/en.yaml", from: "Your tax", to: "Your {term} tax" }),
+      "glossary/en.yaml:",
+      "{term} in nif is not defined: only a step's texts take arguments",
+    );
+    expectOneError(
+      checkWith({
+        file: "content/zz/events/strings/en.yaml",
+        from: "How much?",
+        to: "How much, {n}?",
+      }),
+      "{n} in payment_received.fields.amount.question is not defined",
+    );
+  });
+
+  it("a translation into a locale the country does not list", () => {
+    const root = fixtureCopy();
+    const strings = join(root, TASK, "strings");
+    copyFileSync(join(strings, "ru.yaml"), join(strings, "uk.yaml"));
+    expectOneError(checkContent(root), "uk.yaml", '"uk" is not among the locales of zz');
+  });
+});
+
 describe("screenshots and examples", () => {
   it("a step that changes the screen without a screenshot", () => {
     const result = checkWith({
@@ -321,6 +450,160 @@ describe("screenshots and examples", () => {
       to: "Use NIF 245678901",
     });
     expectOneError(result, "en.yaml:", "245678901 looks like a NIF");
+  });
+
+  it.each([
+    ["at the end of a sentence", "Use NIF 245678901.", "245678901"],
+    ["before a comma", "Use NIF 245678901, then", "245678901"],
+    ["in groups of three", "Use NIF 123 456 789", "123456789"],
+    ["grouped with no-break spaces", "Use NIF 123\u00A0456\u00A0789", "123456789"],
+    ["grouped with full stops", "Use NIF 123.456.789", "123456789"],
+    ["grouped with hyphens", "Use NIF 123-456-789", "123456789"],
+    ["as a spaced NISS", "Use NISS 123 456 789 02", "12345678902"],
+    ["first in a comma-joined list", "NIFs 245678901,999999990", "245678901"],
+    ["second in a comma-joined list", "NIFs 999999990,245678901", "245678901"],
+    ["grouped before a 2-digit number", "Use NIF 123 456 789 15 days", "123456789"],
+    ["grouped before a 1-digit number", "Use NIF 123 456 789 5 times", "123456789"],
+    ["grouped before a year", "Use NIF 123 456 789 2025", "123456789"],
+    ["grouped after a year", "Em 2025 123 456 789", "123456789"],
+    ["grouped after a step number", "Passo 2 123 456 789", "123456789"],
+    ["grouped before a 3-digit number", "Use NIF 123 456 789 100 vezes", "123456789"],
+    ["grouped after a 1-digit group", "Use NIF 1 123 456 789", "123456789"],
+    ["first in a comma-joined grouped list", "NIFs 123 456 789,999 999 990", "123456789"],
+    ["second in a comma-joined grouped list", "NIFs 999 999 990,123 456 789.", "123456789"],
+    [
+      "first in a grouped list before a number",
+      "NIFs 123 456 789,999 999 990 2 vezes",
+      "123456789",
+    ],
+    [
+      "after a list comma and a longer spaced number",
+      "Use NIF 999999990, ref 217 207 000 012,245678901",
+      "245678901",
+    ],
+    [
+      "before a list comma and a longer spaced number",
+      "Use NIF 999999990, ref 245678901,217 207 000 012",
+      "245678901",
+    ],
+    ["grouped after a code starting with 00", "Formulário 001 123 456 789", "123456789"],
+    ["grouped after a word ending in 00 and digits", "Ref. A0012 123 456 789", "123456789"],
+    ["grouped after a phone prefix and a 3-digit group", "Ligue +351 100 123 456 789", "123456789"],
+    ["grouped after a code and a 3-digit group", "ref 2025-100 123 456 789", "123456789"],
+    ["grouped after a document number 0034", "Fatura FT 2025/0034 123 456 789", "123456789"],
+    ["grouped after a lot number 0034", "Lote 0034 123 456 789", "123456789"],
+    ["grouped with a plus sign starting with 34", "saldo +345 678 907", "345678907"],
+    ["grouped after a plus sign and a number", "saldo +100 123 456 789", "123456789"],
+    ["grouped after a plus sign and one digit", "aumento +5 123 456 789", "123456789"],
+    ["grouped after a plus sign and no country code", "(+12) 123 456 789", "123456789"],
+    ["grouped after a plus sign starting with a 3-digit code", "saldo +421 000 678", "421000678"],
+    ["after a 3-digit code and one more group", "saldo +421 000 678 9", "421000678"],
+    ["after a 3-digit code and two more groups", "saldo +421 000 678 912 345", "421000678"],
+    ["after a 3-digit code, a group and 4 digits", "saldo +421 000 678 912 3456", "421000678"],
+    ["a phone whose 3-digit code starts a valid NIF", "Ligue +421 000 678 123", "421000678"],
+    ["11 digits after a 3-digit code", "ajuste +421 000 678 91 234", "421000678"],
+    ["a phone with a 3-digit code and hyphens", "call +421-000-678-123", "421000678"],
+    ["grouped after a plus sign starting with 351", "saldo +351 234 500", "351234500"],
+    ["starting with 351 before two more groups", "saldo +351 234 500 912 345", "351234500"],
+    ["starting with 351 before a group and 4 digits", "saldo +351 234 500 912 3456", "351234500"],
+    ["11 digits starting with 351", "ajuste +351 234 500 91 234", "351234500"],
+  ])("a real-looking number %s", (_, to, number) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
+  });
+
+  it("a grouped NISS gets no phone-number hint", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use NISS 123 456 789 02",
+    });
+    expectOneError(result, "12345678902 looks like a NIF");
+    expect(errorsOf(result)[0]).not.toContain("+351");
+  });
+
+  it.each([
+    ["without a plus sign", "Use NIF 123 456 789", "+351", "group its digits otherwise"],
+    ["after a plus sign", "Ligue +421 000 678 123", "group its digits otherwise", "PHONE_CODES"],
+    ["after +351 and a longer run", "saldo +351 234 500 912 345", "after +351", "other than 351"],
+    [
+      "after +351 grouped with two separators",
+      "Ligue +351 217 207\u00A0000",
+      "after +351",
+      "other than 351",
+    ],
+    ["after +351 missing a group", "saldo +351 234 500", "after +351", "other than 351"],
+    ["after +351 and a 2-digit group", "saldo +351 234 500 91", "after +351", "other than 351"],
+  ])("a refused grouped NIF %s gets its own phone-number hint", (_, to, hint, other) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expect(errorsOf(result)).toHaveLength(1);
+    expect(errorsOf(result)[0]).toContain(hint);
+    expect(errorsOf(result)[0]).not.toContain(other);
+  });
+
+  it("a grouped number without a valid check digit is no NIF (a phone number)", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use NIF 999999990, or call 300 502 502 or 217 206 707, or 1 234 567 890",
+    });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it.each([
+    ["an invalid NISS", "Use the fake NIF 999 999 990 15 days before"],
+    ["a valid NISS", "Use the fake NIF 999 999 990 03 days before"],
+  ])("a grouped fake NIF followed by a separate number reading as %s is the fake NIF", (_, to) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it.each([
+    ["a decimal comma before it", "Use NIF 999999990, rate 0,123456789"],
+    ["a decimal comma after it", "Use NIF 999999990, pay 245678901,5 EUR"],
+    ["a hyphenated longer number", "Use NIF 999999990, ref 1-123-456-789"],
+    ["a hyphenated code", "Use NIF 999999990, ref PT-2025-217-206-700"],
+    ["a code with a longer last group", "Use NIF 999999990, ref 217-206-700-0123"],
+    ["a phone with an extension", "Use NIF 999999990, call 217 206 700-1"],
+    ["an international phone number", "Use NIF 999999990, call +351 217 207 000"],
+    ["a phone with 00351", "Use NIF 999999990, call 00351 217 206 700"],
+    ["a phone with +351 and hyphens", "Use NIF 999999990, call +351 217-206-700"],
+    ["a phone with +351 and full stops", "Use NIF 999999990, call +351 217.206.700"],
+    ["a phone with +351 and a no-break space", "Use NIF 999999990, call +351\u00A0217 206 700"],
+    ["a phone with (+351)", "Use NIF 999999990, call (+351) 217 206 700"],
+    ["a quoted phone with +351", 'Use NIF 999999990, call "+351 217 206 700"'],
+    ["a phone with tel:+351", "Use NIF 999999990, call tel:+351 217 206 700"],
+    ["a phone with [+351", "Use NIF 999999990, call [+351 217 206 700]"],
+    ["a quoted phone starting with 351", 'Use NIF 999999990, call "+351 217 207 000"'],
+    ["a Spanish phone with +34", "Use NIF 999999990, call +34 912 345 675"],
+    ["a UK phone with +44", "Use NIF 999999990, call +44 123 456 789"],
+    ["a Polish phone with +48", "Use NIF 999999990, call +48 123 456 789"],
+    ["a Czech phone with +420", "Use NIF 999999990, call +420 123 456 789"],
+    ["a Moroccan phone with +212", "Use NIF 999999990, call +212 123 456 789"],
+    ["a Georgian phone with +995", "Use NIF 999999990, call +995 123 456 789"],
+    [
+      "a phone in brackets whose code starts a valid NIF",
+      "Use NIF 999999990, call (+421) 912 359 005",
+    ],
+    ["a phone with +351 before a short number", "Use NIF 999999990, call +351 217 207 000 5 dias"],
+    ["a phone joined to +351 by hyphens", "Use NIF 999999990, call +351-217-207-000"],
+    ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
+    [
+      "a list comma before a longer hyphenated number",
+      "Use NIF 999999990, ref 245678901,217-207-000-012",
+    ],
+  ])("a 9-digit run in %s is no NIF", (_, to) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it("a decimal or a longer number is no NIF", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use NIF 999999990 (0.123456789 or 1234567890123)",
+    });
+    expect(errorsOf(result)).toEqual([]);
   });
 });
 

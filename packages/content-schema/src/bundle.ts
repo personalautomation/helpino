@@ -66,10 +66,11 @@ export function buildCountryBundle(country: CountryContent): Record<string, unkn
     if (text) explanations[locale] = withoutMeta(text);
   }
 
-  const rules: Record<string, unknown> = {};
+  // By tax year, then id: each year holds its own version of a rule.
+  const rules: Record<string, Record<string, unknown>> = {};
   for (const loaded of country.rules) {
     const rule = data(loaded);
-    if (rule) rules[rule.id] = rule;
+    if (rule) (rules[rule.tax_year] ??= {})[rule.id] = rule;
   }
 
   return {
