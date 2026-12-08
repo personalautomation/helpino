@@ -42,9 +42,10 @@ const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2
  * real NIF after one of them passes; a `+` with any other digits is not taken
  * for a phone (saldo +100 245 678 901). A phone with a code not listed here
  * that is refused by chance has its code added. Only 351 is also read as the
- * start of a match (+351 217 207 000, in scanText); a refused phone whose
- * other three-digit code starts a valid NIF is grouped otherwise
- * (+420 24 567 12 34), since telling it from a longer number led nowhere.
+ * start of a match, and only before the phone's last group (+351 217 207 000,
+ * in scanText); a refused phone whose other three-digit code starts a valid
+ * NIF is grouped otherwise (+420 24 567 12 34), since telling it from a longer
+ * number led nowhere. A run joined by full stops is never read (no match).
  */
 const PHONE_CODES = [
   "351",
@@ -909,12 +910,20 @@ class CountryChecker {
           // it after a space is separate (Passo 2 123 456 789; 123 456 789
           // 100 vezes), as is every space-grouped number around it: they
           // cannot be told apart, and a real NIF must not ship.
-          if (grouped) {
-            const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
+          // After a bare `+` the match starts with the country code: only
+          // Portugal's, followed by the phone's last group and no longer
+          // group, is a phone (+351 217 207 000); any other, or a longer run
+          // (+351 234 500 912 345), is read as a NIF, whatever joins it.
+          const afterPlus = grouped && /(?:^|[^\w+])\+$/.test(before);
+          if (afterPlus) {
             const phone =
-              PHONE_PREFIX.test(before) ||
-              (/(?:^|[^\w+])\+$/.test(before) && raw.startsWith("351"));
-            if (code || phone) continue;
+              raw.startsWith("351") &&
+              raw.replace(/\D/g, "").length === 9 &&
+              lastPhoneGroup(after, separator);
+            if (phone) continue;
+          } else if (grouped) {
+            const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
+            if (code || PHONE_PREFIX.test(before)) continue;
           }
           let number = raw.replace(/\D/g, "");
           if (this.examples.has(number)) {
@@ -933,7 +942,7 @@ class CountryChecker {
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           skipUntil = end;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts, and one other than 351 that starts the refused number is followed by digits grouped otherwise)" : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? (afterPlus ? " (a phone number? after a country code other than 351, group its digits otherwise: +420 24 567 12 34)" : " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)") : ""}`,
             { file: file.path, line: index + 1 },
           );
         }
@@ -973,6 +982,19 @@ class CountryChecker {
 }
 
 /** Whether a 9-digit number carries a valid NIF check digit (mod 11). */
+/**
+ * Whether `after` holds a phone's last group: the match's separator and three
+ * digits, with no digit and no further group of three or more after it the
+ * same way (+351 217 207 000 5 dias is a phone; +351 217 207 000 123 is not).
+ */
+function lastPhoneGroup(after: string, separator: string): boolean {
+  const group = (text: string) =>
+    text.startsWith(separator) && /^\d{3}/.test(text.slice(separator.length));
+  if (!group(after)) return false;
+  const rest = after.slice(separator.length + 3);
+  return !/^\d/.test(rest) && !group(rest);
+}
+
 export function isNif(digits: string): boolean {
   const sum = [...digits.slice(0, 8)].reduce((total, d, i) => total + Number(d) * (9 - i), 0);
   const rest = sum % 11;

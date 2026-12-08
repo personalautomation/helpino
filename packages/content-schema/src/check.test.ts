@@ -502,6 +502,11 @@ describe("screenshots and examples", () => {
     ["after a 3-digit code, a group and 4 digits", "saldo +421 000 678 912 3456", "421000678"],
     ["a phone whose 3-digit code starts a valid NIF", "Ligue +421 000 678 123", "421000678"],
     ["11 digits after a 3-digit code", "ajuste +421 000 678 91 234", "421000678"],
+    ["a phone with a 3-digit code and hyphens", "call +421-000-678-123", "421000678"],
+    ["grouped after a plus sign starting with 351", "saldo +351 234 500", "351234500"],
+    ["starting with 351 before two more groups", "saldo +351 234 500 912 345", "351234500"],
+    ["starting with 351 before a group and 4 digits", "saldo +351 234 500 912 3456", "351234500"],
+    ["11 digits starting with 351", "ajuste +351 234 500 91 234", "351234500"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
@@ -515,6 +520,16 @@ describe("screenshots and examples", () => {
     });
     expectOneError(result, "12345678902 looks like a NIF");
     expect(errorsOf(result)[0]).not.toContain("+351");
+  });
+
+  it.each([
+    ["without a plus sign", "Use NIF 123 456 789", "+351", "group its digits otherwise"],
+    ["after a plus sign", "Ligue +421 000 678 123", "group its digits otherwise", "PHONE_CODES"],
+  ])("a refused grouped NIF %s gets its own phone-number hint", (_, to, hint, other) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expect(errorsOf(result)).toHaveLength(1);
+    expect(errorsOf(result)[0]).toContain(hint);
+    expect(errorsOf(result)[0]).not.toContain(other);
   });
 
   it("a grouped number without a valid check digit is no NIF (a phone number)", () => {
@@ -557,7 +572,12 @@ describe("screenshots and examples", () => {
     ["a Czech phone with +420", "Use NIF 999999990, call +420 123 456 789"],
     ["a Moroccan phone with +212", "Use NIF 999999990, call +212 123 456 789"],
     ["a Georgian phone with +995", "Use NIF 999999990, call +995 123 456 789"],
-    ["a Slovak phone grouped otherwise", "Use NIF 999999990, call +421 00 067 81 23"],
+    [
+      "a phone in brackets whose code starts a valid NIF",
+      "Use NIF 999999990, call (+421) 912 359 005",
+    ],
+    ["a phone with +351 before a short number", "Use NIF 999999990, call +351 217 207 000 5 dias"],
+    ["a phone joined to +351 by hyphens", "Use NIF 999999990, call +351-217-207-000"],
     ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [
       "a list comma before a longer hyphenated number",
