@@ -531,6 +531,12 @@ describe("screenshots and examples", () => {
       "write the phone alone",
       "other than 351",
     ],
+    [
+      "after +351 grouped with two separators",
+      "Ligue +351 217 207\u00A0000",
+      "one separator",
+      "longer number",
+    ],
   ])("a refused grouped NIF %s gets its own phone-number hint", (_, to, hint, other) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expect(errorsOf(result)).toHaveLength(1);
