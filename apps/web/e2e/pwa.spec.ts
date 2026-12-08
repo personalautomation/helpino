@@ -24,6 +24,34 @@ async function startLocaleNoted(page: Page, locale: string): Promise<void> {
     .toBe(locale);
 }
 
+/** The key the noted locale was asked with: the build, the cookie and the browser's languages. */
+const startKey = (page: Page) =>
+  page.evaluate(async () => {
+    const stored = await caches.match("/__sw/start", { cacheName: "helpino-pages" });
+    return stored?.headers.get("x-helpino-key") ?? null;
+  });
+
+/**
+ * Resolves once the page's own messages to the worker are sent: registering the same
+ * worker again queues behind the page's registration, after which it sends them.
+ */
+const pageMessagesSent = (page: Page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    await navigator.serviceWorker.register(registration.active?.scriptURL ?? "/sw.js");
+  });
+
+/** Asks the active worker to note where `/` goes, as a shown page does; returns the inputs. */
+const askWorker = async (page: Page) => {
+  await pageMessagesSent(page);
+  return page.evaluate(async () => {
+    // No cookie in the test that uses it.
+    const inputs = `|${navigator.languages.join(",")}`;
+    (await navigator.serviceWorker.ready).active?.postMessage({ noteStartLocale: inputs });
+    return inputs;
+  });
+};
+
 const cacheNames = (page: Page) => page.evaluate(async () => (await caches.keys()).sort());
 
 test("the manifest describes an installable Helpino app", async ({ request }) => {
@@ -128,13 +156,14 @@ test("once the chosen language is forgotten, the start page with no network forg
   await page.locator(".switcher summary").click();
   await page.getByRole("link", { name: "Русский" }).click();
   await openUnderWorker(page, `/ru${FULL_STEP}`);
+  // Asked with the cookie: no earlier answer, from before the choice, can still land.
+  await expect.poll(() => startKey(page)).toMatch(/^[^|]+\|ru\|/);
   await startLocaleNoted(page, "ru");
-  // Let the reloaded page's own messages settle, so only the one below can note `en`.
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(1000);
+  await pageMessagesSent(page);
 
   // The cookie expires or is cleared in another tab: online `/` follows the browser's
-  // language again. This tab, shown again without a reload, tells the worker.
+  // language again. This tab, shown again without a reload, tells the worker. (Headless
+  // Chromium does not hide a tab put behind another, so the event is sent by hand.)
   await context.clearCookies();
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await startLocaleNoted(page, "en");
@@ -181,6 +210,11 @@ test("a new build replaces the offline pages and keeps the opened ones", async (
   expect(version).toBeTruthy();
   expect(await cacheNames(page)).toEqual([`helpino-offline-${version}`, "helpino-pages"]);
 
+  // Where `/` goes is noted with the build: the next build asks again for the same inputs,
+  // since it may add a locale or change the rule.
+  const inputs = await askWorker(page);
+  await expect.poll(() => startKey(page)).toBe(`${version}|${inputs}`);
+
   // A cache of an earlier worker, and the worker of the next build.
   await page.evaluate(() => caches.open("helpino-v1"));
   // The page registers its own worker once hydrated; under load that can come late and
@@ -191,6 +225,8 @@ test("a new build replaces the offline pages and keeps the opened ones", async (
     LOCALES.join(","),
   );
   await expect.poll(() => cacheNames(page)).toEqual(["helpino-offline-e2e-next", "helpino-pages"]);
+  await askWorker(page);
+  await expect.poll(() => startKey(page)).toBe(`e2e-next|${inputs}`);
   const offlineEntries = await page.evaluate(async () => {
     const cache = await caches.open("helpino-offline-e2e-next");
     return (await cache.keys()).map((request) => new URL(request.url).pathname);

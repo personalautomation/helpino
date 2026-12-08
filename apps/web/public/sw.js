@@ -13,9 +13,9 @@
 // - `helpino-pages`: the pages and assets the person opened. It outlives builds, so a deploy
 //   does not lose the guides they saved, and keeps the newest MAX_PAGES entries. It also
 //   holds the locale the start page (`/`) opens in online: when a shown page's cookie or
-//   languages differ from those last noted, the worker asks the server where `/` goes
-//   (proxy.ts: the switcher's cookie, else Accept-Language), so with no network `/` opens
-//   in the same one.
+//   languages differ from those last noted, the build changed or a day has passed, the
+//   worker asks the server where `/` goes (proxy.ts: the switcher's cookie, else
+//   Accept-Language), so with no network `/` opens in the same one.
 
 const params = new URL(self.location.href).searchParams;
 const VERSION = params.get("v") || "0";
@@ -28,7 +28,8 @@ const PAGES_CACHE = "helpino-pages";
 const MAX_PAGES = 200;
 // Synthetic keys: the fetch handler never sees `/__` paths, and the trimming skips them.
 const START_KEY = "/__sw/start";
-const INPUTS_HEADER = "x-helpino-inputs";
+const KEY_HEADER = "x-helpino-key";
+const ASKED_AT_HEADER = "x-helpino-asked-at";
 const isOwnKey = (request) => new URL(request.url).pathname.startsWith("/__sw/");
 
 const offlinePage = (locale) => `/${locale}/offline`;
@@ -124,27 +125,41 @@ async function keep(request, response) {
 
 /** Numbers each ask, so only the latest one is kept, whichever answer comes back last. */
 let asks = 0;
+/** The key of the ask in flight, so the same page shown twice asks only once. */
+let asking = null;
+/** A kept answer older than this is asked again: Accept-Language may change on its own. */
+const START_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Asks the server where `/` goes, with the browser's own cookie and Accept-Language, and
- * keeps that locale, unless the page's inputs (the switcher's cookie and the browser's
- * languages) are those of the locale already kept: a guide view then costs no extra request.
+ * keeps that locale. It is not asked when the locale kept is under a day old and was asked
+ * by this build with the same inputs (the switcher's cookie and the browser's languages, as
+ * the page sees them): a guide view then costs no extra request. The build is part of the
+ * key, since a new one may add a locale or change where `/` goes.
  * HEAD: only the redirect's target is needed. The worker's own requests do not pass through
  * its fetch handler.
  */
 async function noteStartLocale(inputs) {
-  const cache = await caches.open(PAGES_CACHE);
-  const kept = await cache.match(START_KEY);
-  if (kept?.headers.get(INPUTS_HEADER) === inputs) return;
+  const key = `${VERSION}|${inputs}`;
+  if (key === asking) return;
+  // Every new ask, even one that turns out not to need the server, outdates the one in
+  // flight: its answer is for inputs the person has since left.
   const ask = ++asks;
+  asking = key;
   try {
+    const cache = await caches.open(PAGES_CACHE);
+    const kept = await cache.match(START_KEY);
+    const askedAt = Number(kept?.headers.get(ASKED_AT_HEADER));
+    if (kept?.headers.get(KEY_HEADER) === key && Date.now() - askedAt < START_MAX_AGE_MS) return;
     const response = await fetch("/", { method: "HEAD", cache: "no-store" });
     const locale = localeOf(new URL(response.url).pathname);
-    // A later ask (a language chosen meanwhile) wins, even when its answer came first.
     if (ask !== asks || !response.ok || !locale) return;
-    await cache.put(START_KEY, new Response(locale, { headers: { [INPUTS_HEADER]: inputs } }));
+    const headers = { [KEY_HEADER]: key, [ASKED_AT_HEADER]: String(Date.now()) };
+    await cache.put(START_KEY, new Response(locale, { headers }));
   } catch {
     // No network: the last locale noted stays.
+  } finally {
+    if (ask === asks) asking = null;
   }
 }
 

@@ -24,24 +24,23 @@ function startInputs(): string {
  * page is shown (loaded, restored from the back/forward cache, or its tab brought back) it
  * asks the worker to note the locale `/` opens in online, so with no network `/` opens in
  * the same one, also once the cookie is gone or the browser's language changed. The worker
- * asks the server only when these inputs changed.
+ * asks the server only when these inputs or the build changed, or a day has passed.
  */
 export function ServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    let worker: ServiceWorker | null = null;
+    // The worker that is active now, not the one found at registration: a deploy while the
+    // tab stays open replaces it.
     const note = () => {
-      if (document.visibilityState === "visible") {
-        worker?.postMessage({ noteStartLocale: startInputs() });
-      }
+      if (document.visibilityState !== "visible") return;
+      const inputs = startInputs();
+      void navigator.serviceWorker.ready.then((registration) =>
+        registration.active?.postMessage({ noteStartLocale: inputs }),
+      );
     };
     navigator.serviceWorker
       .register(SCRIPT_URL, { scope: "/" })
-      .then(() => navigator.serviceWorker.ready)
-      .then((registration) => {
-        worker = registration.active;
-        note();
-      })
+      .then(note)
       .catch(() => {
         // Without it the app works as a plain website.
       });
