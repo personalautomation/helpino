@@ -910,13 +910,14 @@ class CountryChecker {
           // it after a space is separate (Passo 2 123 456 789; 123 456 789
           // 100 vezes), as is every space-grouped number around it: they
           // cannot be told apart, and a real NIF must not ship.
-          // After a bare `+` the match starts with the country code: only
-          // Portugal's, followed by the phone's last group with no digit and
-          // no further group of three or more digits after it, both joined by
-          // the match's separator, is a phone (+351 217 207 000; also
-          // +351 217 207 000-123, the -123 being another number); any other,
-          // or a longer run (+351 234 500 912 345, +351 217 207 000123), is
-          // read as a NIF, whatever joins it.
+          // After a bare `+` the match starts with the country code. Any code
+          // other than Portugal's is read as a NIF, whatever joins its groups.
+          // With 351 the match is a phone when the phone's last group follows
+          // it through the match's separator, and neither a digit nor another
+          // group of three or more digits through that separator comes after
+          // (+351 217 207 000; +351 217 207 000-123 and +351 234 500 912-345,
+          // the part after the hyphen being another number); otherwise
+          // (+351 234 500 912 345, +351 217 207 000123) it is read as a NIF.
           const afterPlus = grouped && /(?:^|[^\w+])\+$/.test(before);
           if (afterPlus) {
             const phone =
