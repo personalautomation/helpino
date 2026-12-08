@@ -2,18 +2,38 @@
 // opened once opens again with no network. Network first, so an online visit
 // always gets the current page; the cache answers only when the network fails.
 // No push here (M3s/M6), and no offline data (M4).
+//
+// The app registers it as `/sw.js?v=<build>&locales=<LOCALES>` (components/service-worker.tsx),
+// so this file holds no copy of the locale list, and each build's new URL installs the worker anew.
+//
+// Two caches:
+// - `helpino-offline-<build>`: every locale's offline page (and its stylesheets), filled on
+//   install. A new build fills its own and deletes the old one, so the offline page always
+//   matches the build's assets.
+// - `helpino-pages`: the pages and assets the person opened. It outlives builds, so a deploy
+//   does not lose the guides they saved, and keeps the newest MAX_PAGES entries. It also
+//   holds the locale of the last page opened online, which the start page (`/`) opens in.
 
-const CACHE = "helpino-v1";
-const LOCALES = ["en", "pt-PT", "pt-BR", "ru", "uk"];
+const params = new URL(self.location.href).searchParams;
+const VERSION = params.get("v") || "0";
+const LOCALES = (params.get("locales") || "").split(",").filter(Boolean);
+if (LOCALES.length === 0) LOCALES.push("en");
+const DEFAULT_LOCALE = LOCALES.includes("en") ? "en" : LOCALES[0];
+
+const OFFLINE_CACHE = `helpino-offline-${VERSION}`;
+const PAGES_CACHE = "helpino-pages";
+const MAX_PAGES = 200;
+// A synthetic key: the fetch handler never sees `/__` paths, and the trimming skips it.
+const LOCALE_KEY = "/__sw/locale";
+
 const offlinePage = (locale) => `/${locale}/offline`;
+const localeOf = (pathname) => {
+  const segment = pathname.split("/")[1] ?? "";
+  return LOCALES.includes(segment) ? segment : undefined;
+};
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(LOCALES.map(offlinePage)))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(precacheOfflinePages().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -21,7 +41,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key !== OFFLINE_CACHE && key !== PAGES_CACHE)
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -36,6 +60,22 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(networkFirst(event, url));
 });
 
+/** Each locale's offline page, with the stylesheets it links, so it is never shown unstyled. */
+async function precacheOfflinePages() {
+  const cache = await caches.open(OFFLINE_CACHE);
+  await cache.addAll(LOCALES.map(offlinePage));
+  const styles = new Set();
+  for (const request of await cache.keys()) {
+    const html = await (await cache.match(request)).text();
+    for (const [tag] of html.matchAll(/<link\b[^>]*>/g)) {
+      const href = /\bhref="([^"]+)"/.exec(tag)?.[1];
+      if (/\brel="stylesheet"/.test(tag) && href) styles.add(href.replaceAll("&amp;", "&"));
+    }
+  }
+  // Best effort: a stylesheet that fails to load must not keep the worker from installing.
+  await Promise.all([...styles].map((href) => cache.add(href).catch(() => {})));
+}
+
 async function networkFirst(event, url) {
   const { request } = event;
   try {
@@ -43,18 +83,39 @@ async function networkFirst(event, url) {
     // Only whole, same-origin answers: never a redirect (`/` depends on the visitor).
     if (response.ok && response.type === "basic" && !response.redirected) {
       const copy = response.clone();
-      event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+      const locale = request.mode === "navigate" ? localeOf(url.pathname) : undefined;
+      event.waitUntil(keep(request, copy, locale));
     }
     return response;
   } catch (error) {
-    const cache = await caches.open(CACHE);
-    const cached = await cache.match(request, { ignoreVary: true });
+    const cached = await caches.match(request, { ignoreVary: true });
     if (cached) return cached;
     if (request.mode === "navigate") {
-      const segment = url.pathname.split("/")[1];
-      const offline = await cache.match(offlinePage(LOCALES.includes(segment) ? segment : "en"));
+      const locale = localeOf(url.pathname) ?? (await rememberedLocale());
+      // The start page goes where the proxy would send it online: a redirect, so the address,
+      // relative links and the router all see `/<locale>`, kept or not.
+      if (url.pathname === "/") return Response.redirect(`/${locale}`, 302);
+      const offline = await caches.match(offlinePage(locale), { cacheName: OFFLINE_CACHE });
       if (offline) return offline;
     }
     throw error;
   }
+}
+
+/** Keeps an opened page or asset, notes the locale of a page, and drops the oldest entries. */
+async function keep(request, response, locale) {
+  const cache = await caches.open(PAGES_CACHE);
+  await cache.put(request, response);
+  if (locale) await cache.put(LOCALE_KEY, new Response(locale));
+  // keys() lists entries in the order they were written, and writing a key again moves it
+  // to the end (Cache API spec; checked in Chromium): the first ones are the least recent.
+  const keys = (await cache.keys()).filter((key) => new URL(key.url).pathname !== LOCALE_KEY);
+  await Promise.all(keys.slice(0, -MAX_PAGES).map((key) => cache.delete(key)));
+}
+
+/** The locale of the last page opened online, else the default. */
+async function rememberedLocale() {
+  const stored = await caches.match(LOCALE_KEY, { cacheName: PAGES_CACHE });
+  const locale = stored && (await stored.text());
+  return locale && LOCALES.includes(locale) ? locale : DEFAULT_LOCALE;
 }

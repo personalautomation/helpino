@@ -8,3 +8,12 @@ declare module "next-intl" {
     Messages: typeof en;
   }
 }
+
+declare global {
+  namespace NodeJS {
+    interface ProcessEnv {
+      /** This build's id, from `next.config.ts`: the service worker's version. */
+      readonly NEXT_PUBLIC_BUILD_ID?: string;
+    }
+  }
+}

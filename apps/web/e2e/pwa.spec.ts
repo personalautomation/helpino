@@ -1,5 +1,18 @@
-import { expect, test } from "@playwright/test";
-import { FULL_STEP } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { FULL_STEP, LOCALES, SLOGANS } from "./helpers";
+
+/** Opens a page and reloads it once the service worker controls it, so the worker keeps it. */
+async function openUnderWorker(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  // The first visit installs the worker; the page it controls is the one kept.
+  await page.reload();
+  await expect
+    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
+    .toBe(true);
+}
+
+const cacheNames = (page: Page) => page.evaluate(async () => (await caches.keys()).sort());
 
 test("the manifest describes an installable Helpino app", async ({ request }) => {
   const manifest = await (await request.get("/manifest.webmanifest")).json();
@@ -30,13 +43,7 @@ test("Chrome finds nothing that stops installing the app", async ({ page }) => {
 });
 
 test("a guide page opened once opens again with no network", async ({ page, context }) => {
-  await page.goto(`/en${FULL_STEP}`);
-  await page.evaluate(() => navigator.serviceWorker.ready);
-  // The first visit installs the worker; the page it controls is the one kept.
-  await page.reload();
-  await expect
-    .poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)))
-    .toBe(true);
+  await openUnderWorker(page, `/en${FULL_STEP}`);
 
   await context.setOffline(true);
   await page.reload();
@@ -49,4 +56,85 @@ test("a guide page opened once opens again with no network", async ({ page, cont
   await page.goto("/ru/pt/fatura-recibo/amount");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Нет подключения к интернету");
   await context.setOffline(false);
+});
+
+test("with no network the app's start page opens in the language last used", async ({
+  page,
+  context,
+}) => {
+  // `/` (the manifest's start_url) is never kept: online it redirects per visitor.
+  await openUnderWorker(page, `/ru${FULL_STEP}`);
+  await context.setOffline(true);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ru$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Нет подключения к интернету");
+
+  // Once the landing page itself was opened, `/` brings it back.
+  await context.setOffline(false);
+  await page.goto("/ru");
+  await context.setOffline(true);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ru$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGANS.ru);
+  await context.setOffline(false);
+});
+
+test("a new build replaces the offline pages and keeps the opened ones", async ({
+  page,
+  context,
+}) => {
+  await openUnderWorker(page, `/en${FULL_STEP}`);
+  const scriptURL = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? "");
+  const params = new URL(scriptURL).searchParams;
+  // The worker learns the locales from the app, so a new locale gets its offline page.
+  expect(params.get("locales")).toBe(LOCALES.join(","));
+  const version = params.get("v");
+  expect(version).toBeTruthy();
+  expect(await cacheNames(page)).toEqual([`helpino-offline-${version}`, "helpino-pages"]);
+
+  // A cache of an earlier worker, and the worker of the next build.
+  await page.evaluate(() => caches.open("helpino-v1"));
+  // The page registers its own worker once hydrated; under load that can come late and
+  // replace the next build's worker below. Let it finish first.
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(
+    (locales) => navigator.serviceWorker.register(`/sw.js?v=e2e-next&locales=${locales}`),
+    LOCALES.join(","),
+  );
+  await expect.poll(() => cacheNames(page)).toEqual(["helpino-offline-e2e-next", "helpino-pages"]);
+  const offlineEntries = await page.evaluate(async () => {
+    const cache = await caches.open("helpino-offline-e2e-next");
+    return (await cache.keys()).map((request) => new URL(request.url).pathname);
+  });
+  expect(offlineEntries).toEqual(expect.arrayContaining(LOCALES.map((l) => `/${l}/offline`)));
+  // Their stylesheets come along, so an offline page is never shown unstyled.
+  expect(offlineEntries.some((path) => path.endsWith(".css"))).toBe(true);
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Log in with your NIF and password",
+  );
+  await context.setOffline(false);
+});
+
+test("the kept pages are bounded, and the language survives the trimming", async ({ page }) => {
+  await openUnderWorker(page, `/en${FULL_STEP}`);
+  // MAX_PAGES in public/sw.js.
+  const cap = 200;
+  await page.evaluate(async (count) => {
+    const cache = await caches.open("helpino-pages");
+    for (let i = 0; i < count; i++) await cache.put(`/filler/${i}`, new Response(""));
+  }, cap + 20);
+  await page.reload();
+  const kept = async () =>
+    page.evaluate(async () => {
+      const cache = await caches.open("helpino-pages");
+      return (await cache.keys()).map((request) => new URL(request.url).pathname);
+    });
+  await expect.poll(async () => (await kept()).length).toBeLessThanOrEqual(cap + 1);
+  const paths = await kept();
+  expect(paths).toContain("/__sw/locale");
+  expect(paths).toContain(`/en${FULL_STEP}`);
+  expect(paths).not.toContain("/filler/0");
 });

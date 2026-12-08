@@ -42,10 +42,16 @@ const nextConfig: NextConfig = {
   // the root layout sits under `[locale]`, so there is no layout to compose one from.
   experimental: { globalNotFound: true },
   poweredByHeader: false,
+  env: {
+    // The service worker's version (components/service-worker.tsx): each build
+    // gets its own, so a deploy installs the worker anew and refreshes its offline pages.
+    NEXT_PUBLIC_BUILD_ID: process.env["VERCEL_GIT_COMMIT_SHA"] ?? String(Date.now()),
+  },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
       // The service worker is checked for updates on every visit, never served stale.
+      // `source` matches the path alone, so it also covers `/sw.js?v=…&locales=…`.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
     ];
   },
