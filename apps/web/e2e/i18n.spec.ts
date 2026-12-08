@@ -58,7 +58,7 @@ test("the switcher opens the same page in the chosen locale, and / remembers it"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGANS["pt-BR"]);
 });
 
-test("a language opened in a new tab by a middle click is remembered too", async ({
+test("a language opened in a new tab by a middle click is remembered, a right click is not", async ({
   page,
   context,
 }) => {
@@ -67,6 +67,8 @@ test("a language opened in a new tab by a middle click is remembered too", async
   const opened = context.waitForEvent("page");
   await page.getByRole("link", { name: "Русский" }).click({ button: "middle" });
   await (await opened).close();
+  // A right click only opens the menu (copy the link, a private window): no choice made.
+  await page.getByRole("link", { name: "English" }).click({ button: "right" });
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/ru$/);

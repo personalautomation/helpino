@@ -43,8 +43,11 @@ export function LanguageSwitcher({
               lang={locale}
               aria-current={locale === current ? "true" : undefined}
               onClick={() => remember(locale)}
-              // A middle click opens the language in a new tab: remember it too.
-              onAuxClick={() => remember(locale)}
+              // A middle click opens the language in a new tab: remember it too. Not any
+              // other button: a right click only opens the menu (copy link, private window).
+              onAuxClick={(event) => {
+                if (event.button === 1) remember(locale);
+              }}
             >
               {LOCALE_NAMES[locale]}
             </a>

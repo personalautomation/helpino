@@ -66,7 +66,11 @@ export function renderStepMarkdown(guide: GuideView, stepId: string): string | u
   }
   if (step.glossary.length > 0) {
     lines.push(`### ${t("guide.words")}`, "");
-    for (const word of step.glossary) lines.push(`- **${word.term}**: ${word.explanation}`);
+    // An explanation the guide's language lacks is the English one, and says so.
+    for (const word of step.glossary) {
+      const note = word.lang === guide.lang ? "" : ` (${t("markdown.inEnglish")})`;
+      lines.push(`- **${word.term}**${note}: ${word.explanation}`);
+    }
     lines.push("");
   }
   const previous = guide.steps[index - 1];

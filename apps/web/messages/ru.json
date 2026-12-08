@@ -51,6 +51,7 @@
     "screenshot": "Снимок экрана ({page}): {capture}",
     "previous": "Предыдущий шаг: {link}",
     "next": "Следующий шаг: {link}",
-    "inApp": "Инструкция в приложении Helpino: {path}"
+    "inApp": "Инструкция в приложении Helpino: {path}",
+    "inEnglish": "на английском"
   }
 }

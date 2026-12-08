@@ -94,6 +94,15 @@ describe("renderStepMarkdown of a translated guide", () => {
     );
   });
 
+  it("marks a word explained in English, and only that one", () => {
+    expect(first).toMatch(/- \*\*.+\*\*: RU Paid\./);
+    const untranslated = renderStepMarkdown(
+      guideView(completeRussian(), "sample-task", "ru") as GuideView,
+      "open-portal",
+    );
+    expect(untranslated).toMatch(/- \*\*.+\*\* \(на английском\): \w/);
+  });
+
   it("has none of the English interface words", () => {
     for (const english of [
       "Step ",

@@ -79,6 +79,25 @@ test("with no network the app's start page opens in the language last used", asy
   await context.setOffline(false);
 });
 
+test("with no network the start page opens in the chosen language, as online", async ({
+  page,
+  context,
+}) => {
+  // Russian chosen in the switcher, then an English link opened online.
+  await page.goto(`/en${FULL_STEP}`);
+  await page.locator(".switcher summary").click();
+  await page.getByRole("link", { name: "Русский" }).click();
+  await expect(page).toHaveURL(new RegExp(`/ru${FULL_STEP}$`));
+  await openUnderWorker(page, `/ru${FULL_STEP}`);
+  await openUnderWorker(page, `/en${FULL_STEP}`);
+  await page.waitForLoadState("networkidle");
+
+  await context.setOffline(true);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ru$/);
+  await context.setOffline(false);
+});
+
 test("a new build replaces the offline pages and keeps the opened ones", async ({
   page,
   context,

@@ -51,6 +51,7 @@
     "screenshot": "Captura de ecrã ({page}): {capture}",
     "previous": "Passo anterior: {link}",
     "next": "Passo seguinte: {link}",
-    "inApp": "Guia na app Helpino: {path}"
+    "inApp": "Guia na app Helpino: {path}",
+    "inEnglish": "em inglês"
   }
 }

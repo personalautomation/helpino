@@ -12,7 +12,9 @@
 //   matches the build's assets.
 // - `helpino-pages`: the pages and assets the person opened. It outlives builds, so a deploy
 //   does not lose the guides they saved, and keeps the newest MAX_PAGES entries. It also
-//   holds the locale of the last page opened online, which the start page (`/`) opens in.
+//   holds the language chosen in the switcher (the page tells the worker) and the locale of
+//   the last page opened online: with no network the start page (`/`) opens in the chosen
+//   one, as the proxy does online, else in the last one.
 
 const params = new URL(self.location.href).searchParams;
 const VERSION = params.get("v") || "0";
@@ -23,8 +25,10 @@ const DEFAULT_LOCALE = LOCALES.includes("en") ? "en" : LOCALES[0];
 const OFFLINE_CACHE = `helpino-offline-${VERSION}`;
 const PAGES_CACHE = "helpino-pages";
 const MAX_PAGES = 200;
-// A synthetic key: the fetch handler never sees `/__` paths, and the trimming skips it.
+// Synthetic keys: the fetch handler never sees `/__` paths, and the trimming skips them.
 const LOCALE_KEY = "/__sw/locale";
+const CHOSEN_KEY = "/__sw/chosen";
+const isOwnKey = (request) => new URL(request.url).pathname.startsWith("/__sw/");
 
 const offlinePage = (locale) => `/${locale}/offline`;
 const localeOf = (pathname) => {
@@ -48,6 +52,15 @@ self.addEventListener("activate", (event) => {
         ),
       )
       .then(() => self.clients.claim()),
+  );
+});
+
+// The page sends the language chosen in the switcher (components/service-worker.tsx).
+self.addEventListener("message", (event) => {
+  const locale = event.data?.chosenLocale;
+  if (typeof locale !== "string" || !LOCALES.includes(locale)) return;
+  event.waitUntil(
+    caches.open(PAGES_CACHE).then((cache) => cache.put(CHOSEN_KEY, new Response(locale))),
   );
 });
 
@@ -109,13 +122,16 @@ async function keep(request, response, locale) {
   if (locale) await cache.put(LOCALE_KEY, new Response(locale));
   // keys() lists entries in the order they were written, and writing a key again moves it
   // to the end (Cache API spec; checked in Chromium): the first ones are the least recent.
-  const keys = (await cache.keys()).filter((key) => new URL(key.url).pathname !== LOCALE_KEY);
+  const keys = (await cache.keys()).filter((key) => !isOwnKey(key));
   await Promise.all(keys.slice(0, -MAX_PAGES).map((key) => cache.delete(key)));
 }
 
-/** The locale of the last page opened online, else the default. */
+/** The language chosen in the switcher, else that of the last page opened online, else the default. */
 async function rememberedLocale() {
-  const stored = await caches.match(LOCALE_KEY, { cacheName: PAGES_CACHE });
-  const locale = stored && (await stored.text());
-  return locale && LOCALES.includes(locale) ? locale : DEFAULT_LOCALE;
+  for (const key of [CHOSEN_KEY, LOCALE_KEY]) {
+    const stored = await caches.match(key, { cacheName: PAGES_CACHE });
+    const locale = stored && (await stored.text());
+    if (locale && LOCALES.includes(locale)) return locale;
+  }
+  return DEFAULT_LOCALE;
 }
