@@ -41,7 +41,10 @@ const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2
  * one writes its phones in three groups of three (+44 has ten digits), so a
  * real NIF after one of them passes; a `+` with any other digits is not taken
  * for a phone (saldo +100 245 678 901). A phone with a code not listed here
- * that is refused by chance has its code added.
+ * that is refused by chance has its code added. Only 351 is also read as the
+ * start of a match (+351 217 207 000, in scanText); a refused phone whose
+ * other three-digit code starts a valid NIF is grouped otherwise
+ * (+420 24 567 12 34), since telling it from a longer number led nowhere.
  */
 const PHONE_CODES = [
   "351",
@@ -75,25 +78,6 @@ const PHONE_CODES = [
 const PHONE_PREFIX = new RegExp(
   `(?:^|[^\\w+])(?:\\+(?:${PHONE_CODES.join("|")})|00351)\\)?[ \\u00A0.-]?$`,
 );
-/**
- * A grouped match right after a bare `+` that starts with a 3-digit code: in
- * scanText it is a phone only when it is three groups of three and one more
- * group of three, the phone's last, follows with the same separator: +420 245
- * 671 234. See lastPhoneGroup.
- */
-const PHONE_CODE_START = new RegExp(`^(?:${PHONE_CODES.filter((c) => c.length === 3).join("|")})`);
-/**
- * The phone's last group after a bare-plus match: the same separator and three
- * digits, not followed by three or more digits with that separator (+421 000
- * 678 912 345 and +421 000 678 912 3456 are longer numbers). A word, a sign, a
- * number of one or two digits or another separator after it is not the
- * phone's (+420 245 671 234 24h, +420 245 671 234-5). Only a space or no-break
- * space reaches here: NUMBER_LIKE_NIF does not match a dotted number before
- * `.` and a digit, and scanText takes one before `-` and a digit for a code.
- */
-function lastPhoneGroup(separator: string): RegExp {
-  return new RegExp(`^${separator}\\d{3}(?!\\d|${separator}\\d{3})`);
-}
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -921,7 +905,7 @@ class CountryChecker {
           // it part of a longer code (PT-2025-123-456-789, 217-206-700-0123,
           // 217 206 700-1), and an international prefix a phone number
           // (+351 217 206 700, 00351 …, (+351) …; or the match starts with
-          // the prefix: +351 217 207 000), see PHONE_PREFIX. A number next to
+          // Portugal's prefix: +351 217 207 000), see PHONE_PREFIX. A number next to
           // it after a space is separate (Passo 2 123 456 789; 123 456 789
           // 100 vezes), as is every space-grouped number around it: they
           // cannot be told apart, and a real NIF must not ship.
@@ -929,10 +913,7 @@ class CountryChecker {
             const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
             const phone =
               PHONE_PREFIX.test(before) ||
-              (/(?:^|[^\w+])\+$/.test(before) &&
-                PHONE_CODE_START.test(raw) &&
-                raw.replace(/\D/g, "").length === 9 &&
-                lastPhoneGroup(separator).test(after));
+              (/(?:^|[^\w+])\+$/.test(before) && raw.startsWith("351"));
             if (code || phone) continue;
           }
           let number = raw.replace(/\D/g, "");
@@ -952,7 +933,7 @@ class CountryChecker {
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           skipUntil = end;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)" : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts, and one other than 351 that starts the refused number is followed by digits grouped otherwise)" : ""}`,
             { file: file.path, line: index + 1 },
           );
         }

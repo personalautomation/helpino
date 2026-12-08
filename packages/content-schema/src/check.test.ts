@@ -500,6 +500,7 @@ describe("screenshots and examples", () => {
     ["after a 3-digit code and one more group", "saldo +421 000 678 9", "421000678"],
     ["after a 3-digit code and two more groups", "saldo +421 000 678 912 345", "421000678"],
     ["after a 3-digit code, a group and 4 digits", "saldo +421 000 678 912 3456", "421000678"],
+    ["a phone whose 3-digit code starts a valid NIF", "Ligue +421 000 678 123", "421000678"],
     ["11 digits after a 3-digit code", "ajuste +421 000 678 91 234", "421000678"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
@@ -554,21 +555,9 @@ describe("screenshots and examples", () => {
     ["a UK phone with +44", "Use NIF 999999990, call +44 123 456 789"],
     ["a Polish phone with +48", "Use NIF 999999990, call +48 123 456 789"],
     ["a Czech phone with +420", "Use NIF 999999990, call +420 123 456 789"],
-    ["a Slovak phone whose code starts a valid NIF", "Use NIF 999999990, call +421 000 678 123"],
-    [
-      "a Luxembourg phone whose code starts a valid NIF",
-      "Use NIF 999999990, call +352 000 678 123",
-    ],
-    ["an Angolan phone whose code starts a valid NIF", "Use NIF 999999990, call +244 000 670 123"],
     ["a Moroccan phone with +212", "Use NIF 999999990, call +212 123 456 789"],
     ["a Georgian phone with +995", "Use NIF 999999990, call +995 123 456 789"],
-    ["a bare-plus phone before a word", "Use NIF 999999990, call +421 000 678 123 ou"],
-    ["a bare-plus phone ending a sentence", "Use NIF 999999990, call +421 000 678 123."],
-    ["a bare-plus phone before a short number", "Use NIF 999999990, call +421 000 678 123 24h"],
-    [
-      "a bare-plus phone before another separator and a digit",
-      "Use NIF 999999990, call +421 000 678 123-5 dias",
-    ],
+    ["a Slovak phone grouped otherwise", "Use NIF 999999990, call +421 00 067 81 23"],
     ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [
       "a list comma before a longer hyphenated number",
