@@ -1,11 +1,19 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { ErrorObject, ValidateFunction } from "ajv/dist/2020.js";
 import { at, type Findings } from "./findings.ts";
 import { formatPath, type DataPath, type YamlFile } from "./source-file.ts";
+import country from "../schemas/country.json" with { type: "json" };
+import defs from "../schemas/defs.json" with { type: "json" };
+import event from "../schemas/event.json" with { type: "json" };
+import glossaryTerms from "../schemas/glossary-terms.json" with { type: "json" };
+import instruction from "../schemas/instruction.json" with { type: "json" };
+import rule from "../schemas/rule.json" with { type: "json" };
+import strings from "../schemas/strings.json" with { type: "json" };
+import task from "../schemas/task.json" with { type: "json" };
 
-export const SCHEMA_DIR = join(import.meta.dirname, "..", "schemas");
+// Imported, not read from disk: the web app bundles the pipeline to run it at
+// build time, and a bundled module has no folder of its own to read schemas from.
+const SCHEMAS = [country, defs, event, glossaryTerms, instruction, rule, strings, task];
 
 export const SCHEMA_KINDS = [
   "country",
@@ -32,13 +40,11 @@ function getValidators(): Record<SchemaKind, ValidateFunction> {
     strictRequired: false,
     allowUnionTypes: true,
   });
-  for (const file of readdirSync(SCHEMA_DIR).filter((name) => name.endsWith(".json"))) {
-    ajv.addSchema(JSON.parse(readFileSync(join(SCHEMA_DIR, file), "utf8")));
-  }
+  for (const schema of SCHEMAS) ajv.addSchema(schema);
   validators = Object.fromEntries(
     SCHEMA_KINDS.map((kind) => {
       const validate = ajv.getSchema(`https://helpino.invalid/schemas/${kind}.json`);
-      if (!validate) throw new Error(`Schema ${kind}.json is missing from ${SCHEMA_DIR}`);
+      if (!validate) throw new Error(`Schema ${kind}.json is missing from SCHEMAS`);
       return [kind, validate];
     }),
   ) as Record<SchemaKind, ValidateFunction>;
