@@ -12,6 +12,18 @@ async function openUnderWorker(page: Page, path: string): Promise<void> {
     .toBe(true);
 }
 
+/** Waits until the worker has noted the locale `/` opens in online, before going offline. */
+async function startLocaleNoted(page: Page, locale: string): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const stored = await caches.match("/__sw/start", { cacheName: "helpino-pages" });
+        return stored ? stored.text() : null;
+      }),
+    )
+    .toBe(locale);
+}
+
 const cacheNames = (page: Page) => page.evaluate(async () => (await caches.keys()).sort());
 
 test("the manifest describes an installable Helpino app", async ({ request }) => {
@@ -58,16 +70,19 @@ test("a guide page opened once opens again with no network", async ({ page, cont
   await context.setOffline(false);
 });
 
-test.describe("in a browser set to Russian", () => {
-  test.use({ locale: "ru-RU" });
+test.describe("in a browser that asks servers for Russian", () => {
+  // The header the proxy reads, not `navigator.languages`: a browser may send fewer
+  // languages than it lists, and the start page must follow what the proxy sees.
+  test.use({ locale: "en-US", extraHTTPHeaders: { "Accept-Language": "ru" } });
 
-  test("with no network the start page opens in the browser's language, as online", async ({
+  test("with no network the start page opens in the language asked for, as online", async ({
     page,
     context,
   }) => {
     // No language chosen; an English link opened online. Online `/` opens Russian.
     // `/` (the manifest's start_url) is never kept: online it redirects per visitor.
     await openUnderWorker(page, `/en${FULL_STEP}`);
+    await startLocaleNoted(page, "ru");
     await context.setOffline(true);
     await page.goto("/");
     await expect(page).toHaveURL(/\/ru$/);
@@ -77,7 +92,7 @@ test.describe("in a browser set to Russian", () => {
     await context.setOffline(false);
     await page.goto("/ru");
     await page.goto(`/en${FULL_STEP}`);
-    await page.waitForLoadState("networkidle");
+    await startLocaleNoted(page, "ru");
     await context.setOffline(true);
     await page.goto("/");
     await expect(page).toHaveURL(/\/ru$/);
@@ -97,7 +112,7 @@ test("with no network the start page opens in the chosen language, as online", a
   await expect(page).toHaveURL(new RegExp(`/ru${FULL_STEP}$`));
   await openUnderWorker(page, `/ru${FULL_STEP}`);
   await openUnderWorker(page, `/en${FULL_STEP}`);
-  await page.waitForLoadState("networkidle");
+  await startLocaleNoted(page, "ru");
 
   await context.setOffline(true);
   await page.goto("/");
@@ -117,7 +132,7 @@ test("once the chosen language is forgotten, the start page with no network forg
   // The cookie expires or is cleared: online `/` follows the browser's language again.
   await context.clearCookies();
   await page.reload();
-  await page.waitForLoadState("networkidle");
+  await startLocaleNoted(page, "en");
   await context.setOffline(true);
   await page.goto("/");
   await expect(page).toHaveURL(/\/en$/);

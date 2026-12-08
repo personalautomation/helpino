@@ -12,9 +12,9 @@
 //   matches the build's assets.
 // - `helpino-pages`: the pages and assets the person opened. It outlives builds, so a deploy
 //   does not lose the guides they saved, and keeps the newest MAX_PAGES entries. It also
-//   holds the locale the start page (`/`) opens in online, which every page load tells the
-//   worker (the switcher's cookie, else the browser's languages, as the proxy negotiates
-//   it): with no network `/` opens in the same one.
+//   holds the locale the start page (`/`) opens in online: on every page load the worker
+//   asks the server where `/` goes (proxy.ts: the switcher's cookie, else Accept-Language),
+//   so with no network `/` opens in the same one.
 
 const params = new URL(self.location.href).searchParams;
 const VERSION = params.get("v") || "0";
@@ -54,13 +54,9 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// The page sends the locale `/` opens in online (components/service-worker.tsx).
+// Every page load asks the worker to note where `/` goes online (components/service-worker.tsx).
 self.addEventListener("message", (event) => {
-  const locale = event.data?.startLocale;
-  if (typeof locale !== "string" || !LOCALES.includes(locale)) return;
-  event.waitUntil(
-    caches.open(PAGES_CACHE).then((cache) => cache.put(START_KEY, new Response(locale))),
-  );
+  if (event.data?.noteStartLocale === true) event.waitUntil(noteStartLocale());
 });
 
 self.addEventListener("fetch", (event) => {
@@ -122,7 +118,24 @@ async function keep(request, response) {
   await Promise.all(keys.slice(0, -MAX_PAGES).map((key) => cache.delete(key)));
 }
 
-/** The locale `/` opened in online at the last page load, else the default. */
+/**
+ * Asks the server where `/` goes, with the browser's own cookie and Accept-Language, and
+ * keeps that locale. HEAD: only the redirect's target is needed. The worker's own requests
+ * do not pass through its fetch handler.
+ */
+async function noteStartLocale() {
+  try {
+    const response = await fetch("/", { method: "HEAD", cache: "no-store" });
+    const locale = localeOf(new URL(response.url).pathname);
+    if (!response.ok || !locale) return;
+    const cache = await caches.open(PAGES_CACHE);
+    await cache.put(START_KEY, new Response(locale));
+  } catch {
+    // No network: the last locale noted stays.
+  }
+}
+
+/** The locale `/` opened in online when last asked, else the default. */
 async function startLocale() {
   const stored = await caches.match(START_KEY, { cacheName: PAGES_CACHE });
   const locale = stored && (await stored.text());
