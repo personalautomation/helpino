@@ -32,14 +32,11 @@ const startKey = (page: Page) =>
   });
 
 /**
- * Resolves once the page's own messages to the worker are sent: registering the same
- * worker again queues behind the page's registration, after which it sends them.
+ * Resolves once the page has registered its worker and posted the message it sends then:
+ * the component marks the page only after that (components/service-worker.tsx).
  */
 const pageMessagesSent = (page: Page) =>
-  page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.ready;
-    await navigator.serviceWorker.register(registration.active?.scriptURL ?? "/sw.js");
-  });
+  expect(page.locator("html[data-service-worker=registered]")).toBeAttached();
 
 /** Asks the active worker to note where `/` goes, as a shown page does; returns the inputs. */
 const askWorker = async (page: Page) => {
@@ -190,6 +187,18 @@ test("the server is asked where `/` goes only when the cookie or languages chang
   await page.waitForLoadState("networkidle");
   expect(asks).toEqual([]);
 
+  // An answer kept "in the future" (the clock was ahead then and set back since) is stale.
+  await page.evaluate(async () => {
+    const cache = await caches.open("helpino-pages");
+    const kept = await cache.match("/__sw/start");
+    const headers = new Headers(kept?.headers);
+    headers.set("x-helpino-asked-at", String(Date.now() + 365 * 24 * 60 * 60 * 1000));
+    await cache.put("/__sw/start", new Response(await kept?.text(), { headers }));
+  });
+  await page.reload();
+  await expect.poll(() => asks.length).toBeGreaterThan(0);
+  asks.length = 0;
+
   // A language chosen: the server is asked again.
   await page.locator(".switcher summary").click();
   await page.getByRole("link", { name: "Русский" }).click();
@@ -218,8 +227,7 @@ test("a new build replaces the offline pages and keeps the opened ones", async (
   // A cache of an earlier worker, and the worker of the next build.
   await page.evaluate(() => caches.open("helpino-v1"));
   // The page registers its own worker once hydrated; under load that can come late and
-  // replace the next build's worker below. Let it finish first.
-  await page.waitForLoadState("networkidle");
+  // replace the next build's worker below. askWorker above waited for it to finish.
   await page.evaluate(
     (locales) => navigator.serviceWorker.register(`/sw.js?v=e2e-next&locales=${locales}`),
     LOCALES.join(","),

@@ -132,7 +132,8 @@ const START_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Asks the server where `/` goes, with the browser's own cookie and Accept-Language, and
- * keeps that locale. It is not asked when the locale kept is under a day old and was asked
+ * keeps that locale. It is not asked when the locale kept is under a day old (by the device's
+ * clock, which may have been set back: then it is asked) and was asked
  * by this build with the same inputs (the switcher's cookie and the browser's languages, as
  * the page sees them): a guide view then costs no extra request. The build is part of the
  * key, since a new one may add a locale or change where `/` goes.
@@ -149,8 +150,9 @@ async function noteStartLocale(inputs) {
   try {
     const cache = await caches.open(PAGES_CACHE);
     const kept = await cache.match(START_KEY);
-    const askedAt = Number(kept?.headers.get(ASKED_AT_HEADER));
-    if (kept?.headers.get(KEY_HEADER) === key && Date.now() - askedAt < START_MAX_AGE_MS) return;
+    // An age below zero or not a number (the clock was set back since) counts as stale.
+    const age = Date.now() - Number(kept?.headers.get(ASKED_AT_HEADER));
+    if (kept?.headers.get(KEY_HEADER) === key && age >= 0 && age < START_MAX_AGE_MS) return;
     const response = await fetch("/", { method: "HEAD", cache: "no-store" });
     const locale = localeOf(new URL(response.url).pathname);
     if (ask !== asks || !response.ok || !locale) return;

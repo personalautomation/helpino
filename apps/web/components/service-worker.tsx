@@ -38,18 +38,25 @@ export function ServiceWorker() {
         registration.active?.postMessage({ noteStartLocale: inputs }),
       );
     };
-    navigator.serviceWorker
-      .register(SCRIPT_URL, { scope: "/" })
-      .then(note)
-      .catch(() => {
-        // Without it the app works as a plain website.
-      });
-    window.addEventListener("pageshow", note);
-    document.addEventListener("visibilitychange", note);
-    return () => {
+    const stop = () => {
       window.removeEventListener("pageshow", note);
       document.removeEventListener("visibilitychange", note);
     };
+    navigator.serviceWorker
+      .register(SCRIPT_URL, { scope: "/" })
+      .then(() => {
+        note();
+        return navigator.serviceWorker.ready;
+      })
+      .then(() => {
+        // For the e2e tests: note()'s message, waiting on the same `ready`, is posted by now.
+        document.documentElement.dataset["serviceWorker"] = "registered";
+      })
+      // Without it the app works as a plain website, and there is no worker to tell.
+      .catch(stop);
+    window.addEventListener("pageshow", note);
+    document.addEventListener("visibilitychange", note);
+    return stop;
   }, []);
   return null;
 }
