@@ -24,7 +24,8 @@ import {
 /**
  * A number shaped like a NIF (9 digits) or a NISS (11), written together or in
  * groups of three with one kind of separator (space, no-break space, full stop
- * or hyphen), see scanText. Group 2 is the separator.
+ * or hyphen), see scanText. Group 2 is the separator. A comma next to it is
+ * judged in scanText (a list or a decimal).
  */
 const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d\.)(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d)/g;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
@@ -38,6 +39,8 @@ interface KeySpec {
   unchecked?: string[];
   /** Keys whose ICU arguments the caller checks itself; every other key may have none. */
   ownArguments?: (key: string) => boolean;
+  /** The bundle records this file's stale keys, so the app shows English for them (tasks only). */
+  fallsBack?: boolean;
 }
 
 export interface Summary {
@@ -586,6 +589,7 @@ class CountryChecker {
       required,
       optional,
       ownArguments: (key) => key.startsWith("steps."),
+      fallsBack: true,
     });
 
     // A variant must change something; ICU arguments must exist for their step.
@@ -761,9 +765,14 @@ class CountryChecker {
       }
       const state = classifyTranslation(file.data, tfile.data);
       // A translation may only use the arguments its English text uses: the
-      // app fills in those, and shows any other as written. Stale and orphan
-      // keys are not shown (English is), so they are only warned about below.
-      const unshown = new Set([...state.stale, ...state.orphan]);
+      // app fills in those, and shows any other as written. Where the bundle
+      // records stale keys, a key stale against a recorded hash, or orphan, is
+      // not shown (English is), so it is only warned about below. A key with
+      // no hash recorded is still checked.
+      const hashes = (tfile.data["_hashes"] ?? {}) as Record<string, string>;
+      const unshown = new Set(
+        spec.fallsBack ? [...state.stale.filter((key) => key in hashes), ...state.orphan] : [],
+      );
       for (const [key, text] of flattenStrings(tfile.data)) {
         if (unshown.has(key)) continue;
         const allowed = new Set(icuArguments(flat.get(key) ?? ""));
@@ -826,16 +835,31 @@ class CountryChecker {
         // number is not one. Grouped, it counts only with a valid check
         // digit, since phone numbers are written the same way (300 502 502).
         for (const match of line.matchAll(NUMBER_LIKE_NIF)) {
-          const grouped = (match[2] ?? "") !== "";
-          let number = (match[1] ?? "").replace(/\D/g, "");
-          // "NIF 999 999 990 15 days": an invalid NISS is a NIF and a number.
-          if (grouped && number.length === 11 && !this.examples.has(number) && !isNiss(number)) {
-            number = number.slice(0, 9);
+          const raw = match[1] ?? "";
+          const before = line.slice(0, match.index);
+          const after = line.slice(match.index + raw.length);
+          // A comma joins a list of NIFs (245678901,123456789); next to any
+          // other digit run it is a decimal comma (0,123456789; 245678901,50).
+          const runBefore = /(\d+),$/.exec(before)?.[1];
+          const runAfter = /^,(\d+)/.exec(after)?.[1];
+          if ([runBefore, runAfter].some((run) => run && run.length !== 9 && run.length !== 11)) {
+            continue;
           }
+          const grouped = (match[2] ?? "") !== "";
+          // Grouped, a digit group next to it means a longer number
+          // (123 456 789 012, 1-123-456-789, +351 217 206 700).
+          if (grouped && (/\d[ \u00A0.-]$/.test(before) || /^[ \u00A0.-]\d/.test(after))) continue;
+          let number = raw.replace(/\D/g, "");
           if (this.examples.has(number)) continue;
+          // "NIF 999 999 990 15 days": a NIF and a number, unless it is a valid NISS.
+          if (grouped && number.length === 11) {
+            const nif = number.slice(0, 9);
+            if (this.examples.has(nif)) continue;
+            if (!isNiss(number)) number = nif;
+          }
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped ? " (a phone number? write it with its +351 prefix)" : ""}`,
             { file: file.path, line: index + 1 },
           );
         }

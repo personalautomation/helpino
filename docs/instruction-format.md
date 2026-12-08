@@ -280,8 +280,9 @@ task:
   keys per locale for that fallback.
 - The English file has no `_meta` or `_hashes`; a translation must have `_meta`. Translation file
   names are pilot locales listed in the country's `locales`, and a translated text uses only the
-  arguments of its English text (stale and orphan keys, which the app does not show, are only
-  warned about).
+  arguments of its English text (in task strings, stale and orphan keys, which the app replaces
+  with English, are only warned about; glossary and event translations have no such fallback, so
+  every key is checked).
 - Placeholders use ICU MessageFormat (`{ui_label}`, plurals, dates) — rendered by `next-intl`.
 - Official terms are never translated inline; they are referenced from the glossary.
 
@@ -305,9 +306,11 @@ terms:
 
 Every term has an English explanation in `glossary/en.yaml`. `example` values are the only 9- or
 11-digit numbers allowed anywhere in content: `content:check` refuses anything that looks like a
-real NIF or NISS: written together, and also when a full stop or comma follows it; or in groups of
-three (`123 456 789`, separated by spaces, no-break spaces, full stops or hyphens) when its check
-digit is valid, since phone numbers are written the same way (`300 502 502`).
+real NIF or NISS: written together, also when a full stop follows it or a comma joins it to
+another (`245678901,123456789`); or in groups of three (`123 456 789`, separated by spaces, no-break
+spaces, full stops or hyphens) when its check digit is valid, since phone numbers are written the
+same way (`300 502 502`). Digits that are part of a decimal (`0,123456789`) or of a longer grouped
+number are not one; a phone number refused by chance is written with its `+351` prefix.
 
 ```yaml
 # glossary/ru.yaml

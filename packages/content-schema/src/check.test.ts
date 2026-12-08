@@ -358,6 +358,30 @@ describe("what the bundle would lose or ship wrongly", () => {
     );
   });
 
+  it("a translation key with no recorded hash still has its arguments checked", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/ru.yaml`,
+      from: / {2}steps\.open-portal\.body: \w+\n([^]*)RU Tap \{ui_label\}/,
+      to: "$1RU Tap {ui_lable}",
+    });
+    expect(errorsOf(result)).toContainEqual(expect.stringContaining("ru: {ui_lable} in steps."));
+  });
+
+  it("a stale glossary translation, which the app cannot fall back from, has its arguments checked", () => {
+    const root = fixtureCopy();
+    writeFileSync(
+      join(root, "content/zz/glossary/ru.yaml"),
+      "_meta: { source: en, status: machine, reviewed_by: [] }\n" +
+        "_hashes: { nif: 0123456789ab, receipt: 0123456789ab }\n" +
+        "nif: RU Налог {term}\nreceipt: RU Документ\n",
+    );
+    expectOneError(
+      checkContent(root),
+      "glossary/ru.yaml:",
+      "ru: {term} in nif is not in its English text",
+    );
+  });
+
   it("an argument in glossary or event strings", () => {
     expectOneError(
       checkWith({ file: "content/zz/glossary/en.yaml", from: "Your tax", to: "Your {term} tax" }),
@@ -435,6 +459,7 @@ describe("screenshots and examples", () => {
     ["as a spaced NISS", "Use NISS 123 456 789 02", "12345678902"],
     ["first in a comma-joined list", "NIFs 245678901,999999990", "245678901"],
     ["second in a comma-joined list", "NIFs 999999990,245678901", "245678901"],
+    ["grouped before a 2-digit number", "Use NIF 123 456 789 15 days", "123456789"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
@@ -449,12 +474,22 @@ describe("screenshots and examples", () => {
     expect(errorsOf(result)).toEqual([]);
   });
 
-  it("a grouped NIF followed by a separate number is read as the NIF", () => {
-    const result = checkWith({
-      file: `${TASK}/strings/en.yaml`,
-      from: "Use NIF 999999990",
-      to: "Use the fake NIF 999 999 990 15 days before",
-    });
+  it.each([
+    ["an invalid NISS", "Use the fake NIF 999 999 990 15 days before"],
+    ["a valid NISS", "Use the fake NIF 999 999 990 03 days before"],
+  ])("a grouped fake NIF followed by a separate number reading as %s is the fake NIF", (_, to) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it.each([
+    ["a decimal comma before it", "Use NIF 999999990, rate 0,123456789"],
+    ["a decimal comma after it", "Use NIF 999999990, pay 245678901,5 EUR"],
+    ["a longer grouped number", "Use NIF 999999990, ref 123 456 789 012"],
+    ["a hyphenated longer number", "Use NIF 999999990, ref 1-123-456-789"],
+    ["an international phone number", "Use NIF 999999990, call +351 217 207 000"],
+  ])("a 9-digit run in %s is no NIF", (_, to) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expect(errorsOf(result)).toEqual([]);
   });
 
