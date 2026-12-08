@@ -31,24 +31,31 @@ export function ServiceWorker() {
     if (!("serviceWorker" in navigator)) return;
     const post = (registration: ServiceWorkerRegistration | undefined) => {
       if (document.visibilityState !== "visible") return;
+      // A new build's worker on its way takes the page over and is told then (below); the
+      // old one would only ask the server once more under the build it is leaving.
+      if (registration?.installing || registration?.waiting) return;
       registration?.active?.postMessage({ noteStartLocale: startInputs() });
     };
-    // Each later showing tells the worker active now, not the one found at registration (a
-    // deploy while the tab stays open replaces it), and never waits for one: with no worker,
-    // or one that failed to install, nothing is sent and nothing is left pending.
-    const note = () => void navigator.serviceWorker.getRegistration().then(post);
+    // Tells the worker active now, not one found earlier (a deploy while the tab stays open
+    // replaces it), and never waits for one: with no worker, one that failed to install, or
+    // service workers refused, nothing is sent and nothing is left pending.
+    const note = () =>
+      void navigator.serviceWorker
+        .getRegistration()
+        .then(post)
+        .catch(() => {});
     navigator.serviceWorker
       .register(SCRIPT_URL, { scope: "/" })
-      // The first time, the worker is still installing: wait for it once.
-      .then(() => navigator.serviceWorker.ready)
-      .then(post)
-      // A failed update (no network for a new build's script) leaves the worker already
-      // active, if any, and it is told as on any showing. With none the app works as a
-      // plain website.
-      .catch(note);
+      // Without it the app works as a plain website. A failed update (no network for a new
+      // build's script) leaves the worker already active, if any, which is told all the same.
+      .catch(() => {})
+      .then(note);
+    // A worker that takes the page over (the first one, or a new build's) is told at once.
+    navigator.serviceWorker.addEventListener("controllerchange", note);
     window.addEventListener("pageshow", note);
     document.addEventListener("visibilitychange", note);
     return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", note);
       window.removeEventListener("pageshow", note);
       document.removeEventListener("visibilitychange", note);
     };

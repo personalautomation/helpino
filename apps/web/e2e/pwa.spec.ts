@@ -31,33 +31,23 @@ const startKey = (page: Page) =>
     return stored?.headers.get("x-helpino-key") ?? null;
   });
 
-// Records the page's own `register()` call (the first one), so a test can wait for it.
+// Counts the messages the page sends its worker, so a test can wait for them.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
-    const container = ServiceWorkerContainer.prototype;
-    const register = container.register;
-    container.register = function (...args) {
-      const done = register.apply(this, args);
-      const w = window as { pageRegistered?: Promise<unknown> };
-      w.pageRegistered ??= done.catch(() => undefined);
-      return done;
-    };
+    const worker = ServiceWorker.prototype;
+    const postMessage = worker.postMessage;
+    const w = window as { pagePosts?: number };
+    w.pagePosts = 0;
+    worker.postMessage = function (this: ServiceWorker, ...args: [unknown]) {
+      w.pagePosts = (w.pagePosts ?? 0) + 1;
+      return postMessage.apply(this, args);
+    } as typeof postMessage;
   });
 });
 
-/**
- * Resolves once a shown page has sent the message it sends after registering its worker:
- * the page's `register()` has settled, the task it settled in has run (the component then
- * waits on `ready`, before this does), and the worker is active.
- */
-const pageMessagesSent = async (page: Page) => {
-  await page.waitForFunction(() => "pageRegistered" in window);
-  await page.evaluate(async () => {
-    await (window as { pageRegistered?: Promise<unknown> }).pageRegistered;
-    await new Promise((resolve) => setTimeout(resolve));
-    await navigator.serviceWorker.ready;
-  });
-};
+/** Resolves once a shown page has sent its worker the message it sends on loading. */
+const pageMessagesSent = (page: Page) =>
+  page.waitForFunction(() => ((window as { pagePosts?: number }).pagePosts ?? 0) > 0);
 
 /** Asks the active worker to note where `/` goes, as a shown page does; returns the inputs. */
 const askWorker = async (page: Page) => {
@@ -283,6 +273,7 @@ test("the kept pages are bounded, and the start language survives the trimming",
     for (let i = 0; i < count; i++) await cache.put(`/filler/${i}`, new Response(""));
   }, cap + 20);
   await page.reload();
+  await startLocaleNoted(page, "en");
   const kept = async () =>
     page.evaluate(async () => {
       const cache = await caches.open("helpino-pages");
