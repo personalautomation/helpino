@@ -12,13 +12,11 @@
     "slogan": "Primeiro a obrigação, depois a devoção",
     "productLine": "A papelada aborrecida, feita. O resto do seu tempo é seu.",
     "intro": "O Helpino é gratuito. Guia-o pelas obrigações em Portugal passo a passo, na sua língua.",
-    "guidesHeading": "Guias",
-    "minutes": "Cerca de {minutes} min"
+    "guidesHeading": "Guias"
   },
   "guide": {
     "draftNotice": "Rascunho: este guia ainda não foi verificado com as fontes oficiais. Confirme cada passo no portal.",
     "notTranslated": "Este guia ainda não está traduzido para a sua língua, por isso é apresentado em inglês.",
-    "overview": "Resumo do guia",
     "beforeYouStart": "Antes de começar",
     "steps": "Passos",
     "allSteps": "Todos os passos",

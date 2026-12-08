@@ -1,29 +1,24 @@
-import { getTranslations } from "next-intl/server";
 import { ButtonLink } from "@helpino/ui";
-import type { Locale } from "@/i18n/locales";
-import { SiteHeader } from "./site-header";
 
-/** A short page with a title, a sentence and the way home: not found, offline. */
-export async function MessagePage({
-  locale,
-  namespace,
-  path,
+/** A short page's content: a title, a sentence and the way home (offline, not found). */
+export function MessageMain({
+  title,
+  body,
+  back,
+  home,
 }: {
-  locale: Locale;
-  namespace: "notFound" | "offline";
-  path: string;
+  title: string;
+  body: string;
+  back: string;
+  home: string;
 }) {
-  const t = await getTranslations({ locale, namespace });
   return (
-    <>
-      <SiteHeader locale={locale} path={path} />
-      <main id="content" className="message" tabIndex={-1}>
-        <h1>{t("title")}</h1>
-        <p>{t("body")}</p>
-        <p>
-          <ButtonLink href={`/${locale}`}>{t("back")}</ButtonLink>
-        </p>
-      </main>
-    </>
+    <main id="content" className="message" tabIndex={-1}>
+      <h1>{title}</h1>
+      <p>{body}</p>
+      <p>
+        <ButtonLink href={home}>{back}</ButtonLink>
+      </p>
+    </main>
   );
 }

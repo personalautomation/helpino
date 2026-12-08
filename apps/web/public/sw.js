@@ -33,25 +33,26 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   // Dev-server live reload and the like are left to the network alone.
   if (url.pathname.startsWith("/_next/webpack-hmr") || url.pathname.startsWith("/__")) return;
-  event.respondWith(networkFirst(event));
+  event.respondWith(networkFirst(event, url));
 });
 
-async function networkFirst(event) {
+async function networkFirst(event, url) {
   const { request } = event;
-  const cache = await caches.open(CACHE);
   try {
     const response = await fetch(request);
     // Only whole, same-origin answers: never a redirect (`/` depends on the visitor).
     if (response.ok && response.type === "basic" && !response.redirected) {
-      event.waitUntil(cache.put(request, response.clone()));
+      const copy = response.clone();
+      event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
     }
     return response;
   } catch (error) {
+    const cache = await caches.open(CACHE);
     const cached = await cache.match(request, { ignoreVary: true });
     if (cached) return cached;
     if (request.mode === "navigate") {
-      const locale = LOCALES.find((l) => new URL(request.url).pathname.split("/")[1] === l) ?? "en";
-      const offline = await cache.match(offlinePage(locale));
+      const segment = url.pathname.split("/")[1];
+      const offline = await cache.match(offlinePage(LOCALES.includes(segment) ? segment : "en"));
       if (offline) return offline;
     }
     throw error;

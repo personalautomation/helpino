@@ -1,6 +1,7 @@
 // Public markdown of the guides, for AI chats and search engines
 // (docs/instruction-format.md §6): one file per step and an llms.txt index. Pure.
-import type { GuideView, StepView } from "./guide";
+import en from "../messages/en.json";
+import { stepPath, type GuideView, type StepView } from "./guide";
 
 /** Path of a step's markdown file. */
 export function stepFilePath(
@@ -11,23 +12,16 @@ export function stepFilePath(
   return `/i/${guide.country}/${guide.slug}/${step}.${lang}.md`;
 }
 
-/** Path of a step's page in the app. */
-export function stepPagePath(
-  guide: Pick<GuideView, "country" | "slug">,
-  step: string,
-  locale: string,
-) {
-  return `/${locale}/${guide.country}/${guide.slug}/${step}`;
-}
-
-const DRAFT =
-  "Draft: this guide has not been checked against official sources yet. Check every step on the portal.";
+/** The draft notice, as the English interface words it. */
+const DRAFT = en.guide.draftNotice;
 
 /** The portal label as the page shows it: the Portuguese words, then their translation. */
+function label(step: StepView): string {
+  return step.label ? `"${step.labelPt}" (${step.label})` : `"${step.labelPt}"`;
+}
+
 function withLabel(text: string, step: StepView): string {
-  if (!step.labelPt) return text;
-  const label = step.label ? `"${step.labelPt}" (${step.label})` : `"${step.labelPt}"`;
-  return text.replaceAll("{ui_label}", label);
+  return step.labelPt ? text.replaceAll("{ui_label}", label(step)) : text;
 }
 
 /** One step of a guide as a self-contained markdown document. */
@@ -45,10 +39,7 @@ export function renderStepMarkdown(guide: GuideView, stepId: string): string | u
   if (guide.draft) lines.push(`> ${DRAFT}`, "");
   lines.push(withLabel(step.body, step), "");
   if (step.labelPt) {
-    lines.push(
-      `Label on the portal, in Portuguese: "${step.labelPt}"${step.label ? ` (${step.label})` : ""}.`,
-      "",
-    );
+    lines.push(`Label on the portal, in Portuguese: ${label(step)}.`, "");
   }
   if (step.url) lines.push(`Link: <${step.url}>`, "");
   if (step.checkpoint)
@@ -72,7 +63,7 @@ export function renderStepMarkdown(guide: GuideView, stepId: string): string | u
       `Previous step: [${previous.title}](${stepFilePath(guide, previous.id, guide.lang)})`,
     );
   if (next) lines.push(`Next step: [${next.title}](${stepFilePath(guide, next.id, guide.lang)})`);
-  lines.push(`Guide in the Helpino app: ${stepPagePath(guide, step.id, guide.lang)}`, "");
+  lines.push(`Guide in the Helpino app: ${stepPath(guide.lang, guide, step.id)}`, "");
   return lines.join("\n");
 }
 

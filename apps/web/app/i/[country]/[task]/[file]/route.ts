@@ -1,4 +1,4 @@
-import { allStepFiles, countryBundle } from "@/lib/content";
+import { allGuideViews, countryBundle } from "@/lib/content";
 import { guideView } from "@/lib/guide";
 import { renderStepMarkdown } from "@/lib/markdown";
 
@@ -6,11 +6,13 @@ import { renderStepMarkdown } from "@/lib/markdown";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return allStepFiles().map(({ country, task, step, lang }) => ({
-    country,
-    task,
-    file: `${step}.${lang}.md`,
-  }));
+  return allGuideViews().flatMap((guide) =>
+    guide.steps.map((step) => ({
+      country: guide.country,
+      task: guide.slug,
+      file: `${step.id}.${guide.lang}.md`,
+    })),
+  );
 }
 
 export async function GET(

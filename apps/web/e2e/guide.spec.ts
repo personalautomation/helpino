@@ -60,23 +60,17 @@ test("in another locale the interface is translated and the guide shown in Engli
 
 test("Back and Next walk the guide from the overview to the end", async ({ page }) => {
   const ids = await stepIds(page);
+  const nav = page.getByRole("navigation", { name: "Step navigation" });
   await page.getByRole("link", { name: "Start", exact: true }).click();
   for (const [index, id] of ids.entries()) {
     await expect(page).toHaveURL(new RegExp(`/en${GUIDE}/${id}$`));
     await expect(page.getByText(`Step ${index + 1} of ${ids.length}`)).toBeVisible();
-    const nav = page.getByRole("navigation", { name: "Step navigation" });
     if (index < ids.length - 1) await nav.getByRole("link", { name: "Next" }).click();
   }
-  await page
-    .getByRole("navigation", { name: "Step navigation" })
-    .getByRole("link", { name: "Back" })
-    .click();
+  await nav.getByRole("link", { name: "Back" }).click();
   await expect(page).toHaveURL(new RegExp(`/${ids.at(-2)}$`));
-  await page
-    .getByRole("navigation", { name: "Step navigation" })
-    .getByRole("link", { name: "Next" })
-    .click();
-  await page.getByRole("link", { name: "Finish" }).click();
+  await nav.getByRole("link", { name: "Next" }).click();
+  await nav.getByRole("link", { name: "Finish" }).click();
   await expect(page).toHaveURL(new RegExp(`/en${GUIDE}$`));
 });
 

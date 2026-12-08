@@ -4,8 +4,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { buildCountryBundle, checkContent } from "@helpino/content-schema/pipeline";
-import type { CountryBundle } from "./guide";
-import { guideLanguages, taskSlug } from "./guide";
+import { guideLanguages, guideView, taskSlug, type CountryBundle, type GuideView } from "./guide";
 
 /** The repository root: the nearest folder up from here with `content/` and the workspace file. */
 export function repoRoot(start = process.cwd()): string {
@@ -45,28 +44,28 @@ export function allGuides(): { country: string; task: string }[] {
   );
 }
 
-/** Every published step file: one per step and language the guide is written in. */
-export function allStepFiles(): { country: string; task: string; step: string; lang: string }[] {
+/**
+ * Every guide read for `locale` (shown in English where it has no translation),
+ * or, without a locale, every guide in each language it is written in: the
+ * published ones.
+ */
+export function allGuideViews(locale?: string): GuideView[] {
   return countryBundles().flatMap((bundle) =>
-    Object.values(bundle.tasks).flatMap(({ task, instruction }) => {
-      const slug = taskSlug(task.id);
-      return guideLanguages(bundle, slug).flatMap((lang) =>
-        instruction.steps.map((step) => ({
-          country: bundle.country.id,
-          task: slug,
-          step: step.id,
-          lang,
-        })),
-      );
+    Object.keys(bundle.tasks).flatMap((id) => {
+      const slug = taskSlug(id);
+      const langs = locale ? [locale] : guideLanguages(bundle, slug);
+      return langs.flatMap((lang) => guideView(bundle, slug, lang) ?? []);
     }),
   );
 }
 
 /** Every screenshot file the guides use, relative to `content/` (`pt/tasks/…/media/x.svg`). */
-export function mediaFiles(): string[] {
-  return countryBundles().flatMap((bundle) =>
-    Object.values(bundle.tasks).flatMap(({ instruction }) =>
-      instruction.steps.flatMap((step) => (step.screenshot ? [step.screenshot.file] : [])),
+export function mediaFiles(): Set<string> {
+  return new Set(
+    countryBundles().flatMap((bundle) =>
+      Object.values(bundle.tasks).flatMap(({ instruction }) =>
+        instruction.steps.flatMap((step) => (step.screenshot ? [step.screenshot.file] : [])),
+      ),
     ),
   );
 }

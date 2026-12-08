@@ -15,8 +15,17 @@ function keys(value: unknown, prefix = ""): string[] {
   );
 }
 
+/** The message at a dotted path. */
+const at = (messages: unknown, key: string): string =>
+  key
+    .split(".")
+    .reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], messages) as string;
+
+const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
 describe("interface messages", () => {
-  const english = keys(read("en")).sort();
+  const source = read("en");
+  const english = keys(source).sort();
 
   it.each(LOCALES.filter((locale) => locale !== "en"))(
     "%s has exactly the English keys",
@@ -27,27 +36,13 @@ describe("interface messages", () => {
 
   it.each(LOCALES)("%s has no empty message", (locale) => {
     const messages = read(locale);
-    for (const key of keys(messages)) {
-      const text = key
-        .split(".")
-        .reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], messages);
-      expect(text, key).not.toBe("");
-    }
+    for (const key of english) expect(at(messages, key), key).not.toBe("");
   });
 
   it.each(LOCALES)("%s keeps the placeholders of English", (locale) => {
-    const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    const source = read("en");
-    const target = read(locale);
-    const at = (messages: unknown, key: string) =>
-      key
-        .split(".")
-        .reduce<unknown>(
-          (node, part) => (node as Record<string, unknown>)[part],
-          messages,
-        ) as string;
+    const messages = read(locale);
     for (const key of english) {
-      expect(placeholders(at(target, key)), key).toEqual(placeholders(at(source, key)));
+      expect(placeholders(at(messages, key)), key).toEqual(placeholders(at(source, key)));
     }
   });
 });

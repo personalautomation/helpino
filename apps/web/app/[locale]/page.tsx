@@ -1,19 +1,17 @@
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { SiteHeader } from "@/components/site-header";
-import type { Locale } from "@/i18n/locales";
-import { countryBundles } from "@/lib/content";
-import { guideView, taskSlug } from "@/lib/guide";
+import { allGuideViews } from "@/lib/content";
+import { guidePath } from "@/lib/guide";
+import { pageLocale } from "@/lib/load-guide";
 
 export default async function Landing({ params }: PageProps<"/[locale]">) {
-  const locale = (await params).locale as Locale;
-  setRequestLocale(locale);
+  const locale = pageLocale((await params).locale);
   const t = await getTranslations({ locale, namespace: "landing" });
-  const guides = countryBundles().flatMap((bundle) =>
-    Object.keys(bundle.tasks).flatMap((id) => guideView(bundle, taskSlug(id), locale) ?? []),
-  );
+  const tGuide = await getTranslations({ locale, namespace: "guide" });
+  const guides = allGuideViews(locale);
   return (
     <>
-      <SiteHeader locale={locale} path="" />
+      <SiteHeader locale={locale} pathFor={(l) => `/${l}`} />
       <main id="content" className="landing" tabIndex={-1}>
         <h1 className="slogan">{t("slogan")}</h1>
         <p className="product-line">{t("productLine")}</p>
@@ -23,11 +21,11 @@ export default async function Landing({ params }: PageProps<"/[locale]">) {
           <ul className="guide-cards">
             {guides.map((guide) => (
               <li key={`${guide.country}/${guide.slug}`} className="guide-card">
-                <a href={`/${locale}/${guide.country}/${guide.slug}`} lang={guide.lang}>
+                <a href={guidePath(locale, guide)} lang={guide.lang}>
                   {guide.title}
                 </a>
                 <p lang={guide.lang}>{guide.summary}</p>
-                <p className="muted">{t("minutes", { minutes: guide.minutes })}</p>
+                <p className="muted">{tGuide("minutes", { minutes: guide.minutes })}</p>
               </li>
             ))}
           </ul>

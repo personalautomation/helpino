@@ -7,6 +7,8 @@ import { FULL_STEP } from "./helpers";
 // both form factors; every applicable audit must pass. Against localhost only:
 // deployed previews sit behind deployment protection.
 test.skip(({ baseURL }) => !/localhost$|127\.0\.0\.1$/.test(new URL(baseURL ?? "").hostname));
+// Each run has its own chromium: they need not wait for one another.
+test.describe.configure({ mode: "parallel" });
 
 /** A port nobody listens on, for chromium's debugging protocol. */
 function freePort(): Promise<number> {

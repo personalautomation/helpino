@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import { ButtonLink } from "@helpino/ui";
+import { MessageMain } from "@/components/message-page";
+import { Brand } from "@/components/site-header";
 import en from "@/messages/en.json";
 import "./globals.css";
 
 export const metadata: Metadata = { title: `${en.notFound.title} · Helpino` };
 
-// A URL that matches no route at all, such as an unknown locale: there is no
-// locale to speak, so English, the default, with the way to the landing page.
+// Every unknown address (locale, guide or step: the static routes take no
+// other params) lands here. With no locale to speak, English, the default;
+// the way home goes to `/`, which opens the visitor's language.
 export default function GlobalNotFound() {
   return (
     <html lang="en" dir="ltr">
@@ -15,20 +17,9 @@ export default function GlobalNotFound() {
           {en.common.skipToContent}
         </a>
         <header className="site-header">
-          <a className="brand" href="/">
-            <span className="brand-mark" aria-hidden="true">
-              H
-            </span>
-            Helpino<span className="visually-hidden">{en.common.homeSuffix}</span>
-          </a>
+          <Brand href="/" homeSuffix={en.common.homeSuffix} />
         </header>
-        <main id="content" className="message" tabIndex={-1}>
-          <h1>{en.notFound.title}</h1>
-          <p>{en.notFound.body}</p>
-          <p>
-            <ButtonLink href="/">{en.notFound.back}</ButtonLink>
-          </p>
-        </main>
+        <MessageMain {...en.notFound} home="/" />
       </body>
     </html>
   );

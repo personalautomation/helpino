@@ -12,13 +12,13 @@ const TYPES: Record<string, string> = {
 };
 
 export function generateStaticParams() {
-  return mediaFiles().map((file) => ({ path: file.split("/") }));
+  return [...mediaFiles()].map((file) => ({ path: file.split("/") }));
 }
 
 export async function GET(_request: Request, { params }: RouteContext<"/media/[...path]">) {
   const file = (await params).path.join("/");
   // Only files the guides name: never an arbitrary path under content/.
-  if (!mediaFiles().includes(file)) return new Response("Not found\n", { status: 404 });
+  if (!mediaFiles().has(file)) return new Response("Not found\n", { status: 404 });
   const type = TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream";
   return new Response(readFileSync(mediaPath(file)), { headers: { "Content-Type": type } });
 }

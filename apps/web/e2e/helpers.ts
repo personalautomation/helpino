@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
+import type { Locale } from "../i18n/locales";
 
-export const LOCALES = ["en", "pt-PT", "pt-BR", "ru", "uk"] as const;
+export { LOCALES } from "../i18n/locales";
 
 /** The slogan of each locale, as `docs/slogan.md` gives it. */
-export const SLOGANS: Record<(typeof LOCALES)[number], string> = {
+export const SLOGANS: Record<Locale, string> = {
   en: "Business before pleasure",
   "pt-PT": "Primeiro a obrigação, depois a devoção",
   "pt-BR": "Primeiro a obrigação, depois a diversão",

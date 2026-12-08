@@ -1,12 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Notice, PortalLabel } from "@helpino/ui";
 import type { Locale } from "@/i18n/locales";
-import { splitAtLabel, type GuideView, type StepView } from "@/lib/guide";
-
-export const overviewPath = (locale: Locale, guide: GuideView) =>
-  `/${locale}/${guide.country}/${guide.slug}`;
-export const stepPath = (locale: Locale, guide: GuideView, step: StepView) =>
-  `${overviewPath(locale, guide)}/${step.id}`;
+import { splitAtLabel, stepPath, type GuideView, type StepView } from "@/lib/guide";
 
 /** A content text with `{ui_label}` shown as the portal's label next to its translation. */
 export function LabelledText({ text, step }: { text: string; step: StepView }) {
@@ -47,7 +42,7 @@ export function StepList({
       {guide.steps.map((step) => (
         <li key={step.id}>
           <a
-            href={stepPath(locale, guide, step)}
+            href={stepPath(locale, guide, step.id)}
             aria-current={step.id === current ? "step" : undefined}
           >
             <span className="step-number" aria-hidden="true">

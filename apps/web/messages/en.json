@@ -12,13 +12,11 @@
     "slogan": "Business before pleasure",
     "productLine": "Boring paperwork, done. The rest of your time is yours.",
     "intro": "Helpino is free. It guides you through obligations in Portugal step by step, in your language.",
-    "guidesHeading": "Guides",
-    "minutes": "About {minutes} min"
+    "guidesHeading": "Guides"
   },
   "guide": {
     "draftNotice": "Draft: this guide has not been checked against official sources yet. Check every step on the portal.",
     "notTranslated": "This guide is not translated into your language yet, so it is shown in English.",
-    "overview": "Guide overview",
     "beforeYouStart": "Before you start",
     "steps": "Steps",
     "allSteps": "All steps",

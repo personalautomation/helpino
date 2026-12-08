@@ -2,14 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ButtonLink, Disclosure } from "@helpino/ui";
-import {
-  GuideNotices,
-  LabelledText,
-  overviewPath,
-  StepList,
-  stepPath,
-} from "@/components/guide-parts";
+import { GuideNotices, LabelledText, StepList } from "@/components/guide-parts";
 import { SiteHeader } from "@/components/site-header";
+import { guidePath, stepPath } from "@/lib/guide";
 import { loadGuide, stepParams } from "@/lib/load-guide";
 import { stepFilePath } from "@/lib/markdown";
 
@@ -21,7 +16,7 @@ export const generateStaticParams = stepParams;
 
 async function load(params: Params) {
   const resolved = await params;
-  const { locale, guide } = loadGuide(resolved);
+  const { locale, guide } = loadGuide(resolved.locale, resolved.country, resolved.task);
   const index = guide.steps.findIndex((s) => s.id === resolved.step);
   const step = guide.steps[index];
   if (!step) notFound();
@@ -44,11 +39,11 @@ export default async function GuideStep({ params }: { params: Params }) {
   const lang = guide.lang;
   return (
     <>
-      <SiteHeader locale={locale} path={`/${guide.country}/${guide.slug}/${step.id}`} />
+      <SiteHeader locale={locale} pathFor={(l) => stepPath(l, guide, step.id)} />
       <div className="guide-layout">
         <aside className="guide-aside" aria-labelledby="aside-title">
           <p className="aside-title" id="aside-title">
-            <a href={overviewPath(locale, guide)} lang={lang}>
+            <a href={guidePath(locale, guide)} lang={lang}>
               {guide.title}
             </a>
           </p>
@@ -63,7 +58,7 @@ export default async function GuideStep({ params }: { params: Params }) {
 
         <main id="content" className="step" tabIndex={-1}>
           <p className="step-meta">
-            <a className="step-guide" href={overviewPath(locale, guide)} lang={lang}>
+            <a className="step-guide" href={guidePath(locale, guide)} lang={lang}>
               {guide.title}
             </a>
             <span className="step-progress">
@@ -146,21 +141,21 @@ export default async function GuideStep({ params }: { params: Params }) {
           <nav className="step-nav" aria-label={t("stepNavigation")}>
             <ButtonLink
               variant="secondary"
-              href={previous ? stepPath(locale, guide, previous) : overviewPath(locale, guide)}
+              href={previous ? stepPath(locale, guide, previous.id) : guidePath(locale, guide)}
               rel={previous ? "prev" : undefined}
             >
               <span aria-hidden="true">←</span> {t("back")}
             </ButtonLink>
             {next ? (
-              <ButtonLink href={stepPath(locale, guide, next)} rel="next">
+              <ButtonLink href={stepPath(locale, guide, next.id)} rel="next">
                 {t("next")} <span aria-hidden="true">→</span>
               </ButtonLink>
             ) : (
-              <ButtonLink href={overviewPath(locale, guide)}>{t("finish")}</ButtonLink>
+              <ButtonLink href={guidePath(locale, guide)}>{t("finish")}</ButtonLink>
             )}
           </nav>
           <p className="all-steps">
-            <a href={overviewPath(locale, guide)}>{t("allSteps")}</a>
+            <a href={guidePath(locale, guide)}>{t("allSteps")}</a>
           </p>
         </main>
       </div>

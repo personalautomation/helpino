@@ -1,27 +1,31 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { ButtonLink } from "@helpino/ui";
-import { GuideNotices, StepList, stepPath } from "@/components/guide-parts";
+import { GuideNotices, StepList } from "@/components/guide-parts";
 import { SiteHeader } from "@/components/site-header";
+import { guidePath, stepPath } from "@/lib/guide";
 import { guideParams, loadGuide } from "@/lib/load-guide";
 
 export const dynamicParams = false;
+
+const loadGuideFor = (p: { locale: string; country: string; task: string }) =>
+  loadGuide(p.locale, p.country, p.task);
 export const generateStaticParams = guideParams;
 
 export async function generateMetadata({
   params,
 }: PageProps<"/[locale]/[country]/[task]">): Promise<Metadata> {
-  const { guide } = loadGuide(await params);
+  const { guide } = loadGuideFor(await params);
   return { title: guide.title, description: guide.summary };
 }
 
 export default async function GuideOverview({ params }: PageProps<"/[locale]/[country]/[task]">) {
-  const { locale, guide } = loadGuide(await params);
+  const { locale, guide } = loadGuideFor(await params);
   const t = await getTranslations({ locale, namespace: "guide" });
   const first = guide.steps[0];
   return (
     <>
-      <SiteHeader locale={locale} path={`/${guide.country}/${guide.slug}`} />
+      <SiteHeader locale={locale} pathFor={(l) => guidePath(l, guide)} />
       <main id="content" className="overview" tabIndex={-1}>
         <h1 lang={guide.lang}>{guide.title}</h1>
         <GuideNotices locale={locale} guide={guide} />
@@ -42,7 +46,7 @@ export default async function GuideOverview({ params }: PageProps<"/[locale]/[co
         )}
         {first && (
           <p>
-            <ButtonLink href={stepPath(locale, guide, first)}>{t("start")}</ButtonLink>
+            <ButtonLink href={stepPath(locale, guide, first.id)}>{t("start")}</ButtonLink>
           </p>
         )}
         <section aria-labelledby="steps">

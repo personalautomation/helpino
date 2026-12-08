@@ -68,6 +68,22 @@ export function taskSlug(taskId: string): string {
   return taskId.slice(taskId.indexOf(".") + 1);
 }
 
+type GuideRef = Pick<GuideView, "country" | "slug">;
+
+/** Path of a guide's overview page. */
+export function guidePath(locale: string, guide: GuideRef): string {
+  return `/${locale}/${guide.country}/${guide.slug}`;
+}
+
+/** Path of a step's page. */
+export function stepPath(locale: string, guide: GuideRef, step: string): string {
+  return `${guidePath(locale, guide)}/${step}`;
+}
+
+function taskEntry(bundle: CountryBundle, slug: string): TaskBundle | undefined {
+  return bundle.tasks[`${bundle.country.id}.${slug}`];
+}
+
 /** Reads a string at a path in nested strings; undefined when absent. */
 function textAt(strings: StringsFile | undefined, path: string[]): string | undefined {
   let node: unknown = strings;
@@ -87,7 +103,7 @@ export function guideView(
   slug: string,
   locale: string,
 ): GuideView | undefined {
-  const entry = bundle.tasks[`${bundle.country.id}.${slug}`];
+  const entry = taskEntry(bundle, slug);
   if (!entry) return undefined;
   const { task, instruction, strings } = entry;
   const english = strings[SOURCE_LOCALE];
@@ -106,7 +122,7 @@ export function guideView(
     country: bundle.country.id,
     slug,
     lang,
-    translated: locale === SOURCE_LOCALE || translation !== undefined,
+    translated: lang === locale,
     draft: task.status === "unverified",
     title: required("task", "title"),
     summary: required("task", "summary"),
@@ -155,7 +171,7 @@ export function guideView(
 
 /** Languages a guide has its own text in: English and every translation. */
 export function guideLanguages(bundle: CountryBundle, slug: string): string[] {
-  const entry = bundle.tasks[`${bundle.country.id}.${slug}`];
+  const entry = taskEntry(bundle, slug);
   return entry ? Object.keys(entry.strings).sort() : [];
 }
 
