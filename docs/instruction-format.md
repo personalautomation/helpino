@@ -306,24 +306,24 @@ terms:
 
 Every term has an English explanation in `glossary/en.yaml`. `example` values are the only 9- or
 11-digit numbers allowed anywhere in content: `content:check` refuses anything that looks like a
-real NIF or NISS: written together, also when a full stop follows it or a comma joins it to
-another (`245678901,123456789`); or in groups of three (`123 456 789`, separated by spaces, no-break
-spaces, full stops or hyphens) when its check digit is valid, since phone numbers are written the
-same way (`300 502 502`). Digits that are part of a decimal (`0,123456789`), of a longer code
-joined by full stops or hyphens (`PT-2025-123-456-789`, `217 206 700-1`) or of a phone number with
-its international prefix (`+351 217 206 700`, `(+351) …`, `"+351 …"`, `+34 …`, `+420 …`: only
-the country codes listed in `PHONE_CODES` of `check.ts`, so `+100 …` is no prefix, and a phone with
-a code not listed there that is refused by chance has its code added; right after a bare `+`,
-only `351` followed by the phone's last group, with the same separator throughout, is read as a
-phone, so after another three-digit code (`+421 000 678 123`, also with hyphens) a valid NIF made
-of the code and the digits after it is refused, and the phone is grouped otherwise,
-`+420 24 567 12 34`; before a longer run (`+351 234 500 912 345`) such a NIF is refused too, so
-no longer group follows the phone's nine digits; a run joined by full stops, `+421.000.678.123`,
-is read as a code and not checked; of the `00` forms only `00351`, since `0034` or `001` reads as
-a document number) are not one. A number next to it after a space is a separate number
-(`Passo 2 123 456 789`), so a longer number grouped with spaces is refused when a valid NIF sits in
-it, even after a prefix (`+351 100 123 456 789`); a phone number refused by
-chance is written with its international prefix, such as `+351`.
+real NIF or NISS: written together, also when a full stop follows it or a comma joins it to another
+(`245678901,123456789`); or in groups of three (`123 456 789`, separated by spaces, no-break spaces,
+full stops or hyphens) when its check digit is valid, since phone numbers are written the same way
+(`300 502 502`). Digits that are part of a decimal (`0,123456789`), of a longer code joined by full
+stops or hyphens (`PT-2025-123-456-789`, `217 206 700-1`) or of a phone number with its
+international prefix (`+351 217 206 700`, `(+351) …`, `"+351 …"`, `+34 …`, `+420 …`: only the
+country codes listed in `PHONE_CODES` of `check.ts`, so `+100 …` is no prefix, and a phone with a
+code not listed there that is refused by chance has its code added; right after a bare `+`, only
+`351` followed by the phone's last group, with the same separator throughout, is read as a phone, so
+after another three-digit code (`+421 000 678 123`, also with hyphens) a valid NIF made of the code
+and the digits after it is refused, and the phone is grouped otherwise, `+420 24 567 12 34`; before
+a longer run (`+351 234 500 912 345`) such a NIF is refused too: put no further group of three or
+more digits after the phone's nine digits; a run joined by full stops, `+421.000.678.123`, is read
+as a code and not checked; of the `00` forms only `00351`, since `0034` or `001` reads as a document
+number) are not one. A number next to it after a space is a separate number (`Passo 2 123 456 789`),
+so a longer number grouped with spaces is refused when a valid NIF sits in it, even after a prefix
+(`+351 100 123 456 789`); a phone number refused by chance is written with its international prefix,
+such as `+351`.
 
 ```yaml
 # glossary/ru.yaml
