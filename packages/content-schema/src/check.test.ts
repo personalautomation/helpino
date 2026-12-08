@@ -525,18 +525,15 @@ describe("screenshots and examples", () => {
   it.each([
     ["without a plus sign", "Use NIF 123 456 789", "+351", "group its digits otherwise"],
     ["after a plus sign", "Ligue +421 000 678 123", "group its digits otherwise", "PHONE_CODES"],
-    [
-      "after +351 and a longer run",
-      "saldo +351 234 500 912 345",
-      "write the phone alone",
-      "other than 351",
-    ],
+    ["after +351 and a longer run", "saldo +351 234 500 912 345", "after +351", "other than 351"],
     [
       "after +351 grouped with two separators",
       "Ligue +351 217 207\u00A0000",
-      "one separator",
-      "longer number",
+      "after +351",
+      "other than 351",
     ],
+    ["after +351 missing a group", "saldo +351 234 500", "after +351", "other than 351"],
+    ["after +351 and a 2-digit group", "saldo +351 234 500 91", "after +351", "other than 351"],
   ])("a refused grouped NIF %s gets its own phone-number hint", (_, to, hint, other) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expect(errorsOf(result)).toHaveLength(1);

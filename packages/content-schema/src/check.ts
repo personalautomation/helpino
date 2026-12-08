@@ -942,7 +942,7 @@ class CountryChecker {
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           skipUntil = end;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? (afterPlus ? (raw.startsWith("351") ? (after.startsWith(separator) && /^\d/.test(after.slice(separator.length)) ? " (a phone number? digits after it make it a longer number: write the phone alone, +351 217 207 000)" : " (a phone number? group its nine digits in threes with one separator: +351 217 207 000)") : " (a phone number? after a country code other than 351, group its digits otherwise: +420 24 567 12 34)") : " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)") : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? (afterPlus ? (raw.startsWith("351") ? " (a phone number? after +351 write its nine digits in three groups with one separator and no digit after them: +351 217 207 000)" : " (a phone number? after a country code other than 351, group its digits otherwise: +420 24 567 12 34)") : " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)") : ""}`,
             { file: file.path, line: index + 1 },
           );
         }
