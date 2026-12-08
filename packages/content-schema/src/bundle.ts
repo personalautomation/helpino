@@ -1,0 +1,128 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Content, CountryContent, Loaded } from "./load.ts";
+import { SOURCE_LOCALE } from "./index.ts";
+import { classifyTranslation, META_KEYS } from "./strings.ts";
+import type { InstructionFile, StringsFile, TranslationMeta } from "./types.ts";
+
+/** Where `content:build` writes the bundles, relative to the repository root. Not committed. */
+export const BUILD_DIR = "build/content";
+
+/**
+ * One country's content as the app reads it (M3). Built only from content
+ * that passed `content:check`. Media paths are relative to `content/`.
+ */
+export function buildCountryBundle(country: CountryContent): Record<string, unknown> {
+  const data = <T>(loaded: Loaded<T> | undefined): T | undefined =>
+    loaded?.valid ? loaded.file.data : undefined;
+  const countryFile = data(country.country);
+  const glossary = data(country.glossary);
+
+  const tasks: Record<string, unknown> = {};
+  for (const task of country.tasks) {
+    const taskFile = data(task.task);
+    const instruction = data(task.instruction);
+    const english = data(task.strings.get(SOURCE_LOCALE));
+    if (!taskFile || !instruction || !english) continue;
+    const strings: Record<string, StringsFile> = {};
+    const translation: Record<string, unknown> = {};
+    for (const [locale, loaded] of task.strings) {
+      const text = data(loaded);
+      if (!text) continue;
+      strings[locale] = withoutMeta(text);
+      if (locale === SOURCE_LOCALE) continue;
+      const meta = text["_meta"] as TranslationMeta | undefined;
+      const state = classifyTranslation(english, text);
+      translation[locale] = {
+        status: meta?.status ?? "machine",
+        reviewed_by: meta?.reviewed_by ?? [],
+        stale: state.stale,
+        missing: state.missing,
+      };
+    }
+    tasks[taskFile.id] = {
+      task: taskFile,
+      instruction: withMediaPaths(instruction, task.dir),
+      strings,
+      translation,
+    };
+  }
+
+  const events: Record<string, unknown> = {};
+  for (const [id, loaded] of country.events) {
+    const event = data(loaded);
+    if (!event) continue;
+    const strings: Record<string, unknown> = {};
+    for (const [locale, file] of country.eventStrings) {
+      const text = data(file)?.[id];
+      if (text !== undefined) strings[locale] = text;
+    }
+    events[id] = { fields: event.fields, strings };
+  }
+
+  const explanations: Record<string, StringsFile> = {};
+  for (const [locale, loaded] of country.glossaryStrings) {
+    const text = data(loaded);
+    if (text) explanations[locale] = withoutMeta(text);
+  }
+
+  const rules: Record<string, unknown> = {};
+  for (const loaded of country.rules) {
+    const rule = data(loaded);
+    if (rule) rules[rule.id] = rule;
+  }
+
+  return {
+    schema_version: countryFile?.schema_version,
+    country: countryFile,
+    glossary: { sources: glossary?.sources ?? [], terms: glossary?.terms ?? {}, explanations },
+    events,
+    tasks,
+    rules,
+  };
+}
+
+/** Deterministic JSON: object keys sorted, arrays kept in order, no timestamps. */
+export function stableJson(value: unknown): string {
+  return `${JSON.stringify(sortKeys(value), null, 2)}\n`;
+}
+
+/** Writes `build/content/<country>.json` for every country. Returns the paths written. */
+export function writeBundles(content: Content): string[] {
+  const dir = join(content.root, BUILD_DIR);
+  mkdirSync(dir, { recursive: true });
+  return content.countries.map((country) => {
+    const path = `${BUILD_DIR}/${country.id}.json`;
+    writeFileSync(join(content.root, path), stableJson(buildCountryBundle(country)));
+    return path;
+  });
+}
+
+function withoutMeta(strings: StringsFile): StringsFile {
+  return Object.fromEntries(Object.entries(strings).filter(([key]) => !META_KEYS.has(key)));
+}
+
+/** Screenshot files become relative to `content/` (`pt/tasks/fatura-recibo/media/step-01.svg`). */
+function withMediaPaths(instruction: InstructionFile, taskDir: string): InstructionFile {
+  const base = taskDir.replace(/^content\//, "");
+  return {
+    ...instruction,
+    steps: instruction.steps.map((step) =>
+      step.screenshot
+        ? { ...step, screenshot: { ...step.screenshot, file: `${base}/${step.screenshot.file}` } }
+        : step,
+    ),
+  };
+}
+
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, sortKeys((value as Record<string, unknown>)[key])]),
+    );
+  }
+  return value;
+}

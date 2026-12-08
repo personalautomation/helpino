@@ -1,0 +1,9 @@
+payment_received:
+  title: I got paid
+  fields:
+    date:
+      question: When?
+    amount:
+      question: How much?
+    has_invoice:
+      question: Did you issue a document?

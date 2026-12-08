@@ -1,0 +1,205 @@
+# The English source of the fatura-recibo guide. {ui_label} is replaced with the
+# portal's Portuguese label (ui_label_pt), shown next to its translation.
+
+task:
+  title: Issue a fatura-recibo
+  summary: >-
+    A client paid you for a service. Issue a fatura-recibo for this payment on Portal das Finanças.
+  description: >-
+    The fatura-recibo is the invoice and the receipt in one document. As a self-employed person you
+    issue one for every payment you receive, on the official tax portal. It takes about ten minutes.
+
+actions:
+  guide_me:
+    label: Guide me
+  issued:
+    label: I issued it
+  client_issued_it:
+    label: My client issued it
+    description: Some companies issue the document for you (self-billing). Then you have nothing to issue.
+  accountant_does_it:
+    label: My accountant does it
+  not_needed:
+    label: Not needed this time
+
+before_you_start:
+  have-login: You can log in to Portal das Finanças with your NIF and password.
+  have-client-nif: You know your client's NIF (tax number) and country.
+  have-amount: You know the amount you were paid and the date of the service.
+  know-iva-regime: You know whether you are exempt from IVA (article 53) or charge IVA.
+
+steps:
+  open-portal:
+    title: Open Portal das Finanças
+    body: >-
+      Tap the button below. The official tax portal opens in a new tab. Keep this guide open next to
+      it.
+    ui_label: Log in
+    checkpoint: You see the Portal das Finanças home page, with the button {ui_label} at the top right.
+
+  log-in:
+    title: Log in with your NIF and password
+    body: >-
+      On the login page, stay on the "NIF" tab and type your NIF and your password. Then tap
+      {ui_label}.
+    ui_label: Log in
+    checkpoint: You are logged in. Your name appears at the top of the page.
+    branches:
+      forgot-password:
+        label: I don't remember my password
+        body: >-
+          On the login page, tap "Recuperar senha" (recover password). The portal sends a new
+          password to your tax address by post, which takes a few days. Come back to this task when
+          it arrives; the task stays on your board.
+      asks-for-sms-code:
+        label: It asks for a code from an SMS
+        body: >-
+          The portal may send a code to your phone to confirm it is you. Type the code from the SMS
+          in the field it shows, then continue. If no SMS arrives within a few minutes, ask for a new
+          one.
+
+  open-services:
+    title: Open the services menu
+    body: At the top of the page, tap {ui_label}. A menu with all the portal's services opens.
+    ui_label: Services
+    checkpoint: A menu with the portal's services is open.
+
+  open-recibos-verdes:
+    title: Open Faturas e Recibos Verdes
+    body: In the menu, tap {ui_label}. This is where self-employed people issue their documents.
+    ui_label: Invoices and green receipts
+    checkpoint: You see the Faturas e Recibos Verdes page, with options to issue and to consult documents.
+
+  open-issue-form:
+    title: Start a new document
+    body: Tap {ui_label}.
+    ui_label: Issue
+    checkpoint: You see a page that asks which type of document you want to issue.
+
+  choose-document-type:
+    title: Choose Fatura-Recibo
+    body: >-
+      Choose {ui_label}. This document is the invoice and the receipt at once, which is right when
+      you have already been paid.
+    ui_label: Invoice-receipt
+    checkpoint: You see the form to issue a fatura-recibo, with your own details already at the top.
+
+  service-date:
+    title: Enter the date of the service
+    body: In {ui_label}, enter the day you provided the service (or finished it).
+    ui_label: Date the service was provided
+
+  client-country:
+    title: Choose your client's country
+    body: In {ui_label}, keep or choose PORTUGAL if your client is in Portugal.
+    ui_label: Client's country
+    branches:
+      client-abroad:
+        label: My client is outside Portugal
+        body: >-
+          Choose the client's country from the list. IVA and IRS withholding work differently for
+          clients abroad, and this guide does not cover them yet. If you are unsure, ask your
+          accountant or use "I'm stuck" to get help.
+
+  client-nif:
+    title: Enter your client's NIF
+    body: In {ui_label}, type your client's nine-digit NIF, then move to the next field.
+    ui_label: Client's NIF
+    checkpoint: The portal fills in your client's name by itself. Check that it is the right client.
+    branches:
+      name-does-not-appear:
+        label: The name does not appear
+        body: >-
+          Check the NIF digit by digit with your client: one wrong digit gives another person or no
+          one. If the NIF is right and the name still does not appear, type the name yourself.
+      client-has-no-nif:
+        label: My client has no NIF or does not want to give it
+        body: >-
+          A private client may not give a NIF. Then the document is issued to a final consumer
+          (consumidor final). Ask your accountant or use "I'm stuck" before you go on.
+
+  description:
+    title: Describe the service
+    body: >-
+      In {ui_label}, write in a few words what you did, for example "Web design services, March".
+      Portuguese or English are both fine.
+    ui_label: Description
+
+  amount:
+    title: Enter the amount
+    body: >-
+      In {ui_label}, enter the price of the service before IVA and before any withholding, with a
+      comma for cents: 600,00.
+    ui_label: Base value
+
+  iva-regime:
+    title: Choose your IVA regime
+    body: >-
+      In {ui_label}, choose the normal regime and the rate for your service, usually the standard
+      rate. The portal adds the IVA to the total.
+    ui_label: VAT regime
+    checkpoint: The totals at the bottom of the form change to show the IVA.
+    variants:
+      art53:
+        body: >-
+          You are exempt from IVA under article 53. In {ui_label}, choose the exemption that mentions
+          "artigo 53.º". No IVA is added to the total.
+        checkpoint: The IVA at the bottom of the form is zero.
+
+  irs-withholding:
+    title: Choose the IRS withholding
+    body: >-
+      In {ui_label}, choose whether your client withholds part of the amount for IRS. Companies in
+      Portugal usually must; private persons do not. If you are not sure, ask your client.
+    ui_label: IRS withholding at source
+    variants:
+      company-pt:
+        body: >-
+          Your client is a company in Portugal, so it usually withholds part of the amount for IRS.
+          In {ui_label}, choose the option with withholding, unless you are exempt from it.
+      individual:
+        body: >-
+          Your client is a private person, so there is usually no withholding. In {ui_label}, choose
+          the option without withholding.
+      abroad:
+        body: >-
+          Your client is abroad, so there is usually no withholding. In {ui_label}, choose the option
+          without withholding for clients without an establishment in Portugal.
+
+  press-issue:
+    title: Issue the document
+    body: At the bottom of the form, check the totals, then tap {ui_label}.
+    ui_label: Issue
+    checkpoint: The portal shows a preview of the document and asks you to confirm.
+
+  review-preview:
+    title: Check the preview
+    body: >-
+      Read the preview carefully: client name and NIF, date, description, amount, IVA and
+      withholding. Once confirmed, the document cannot be edited, only cancelled.
+    checkpoint: Everything in the preview is right.
+
+  confirm-issue:
+    title: Confirm
+    body: Tap {ui_label}.
+    ui_label: Confirm
+    checkpoint: The portal says the document was issued and shows its number.
+
+  download-pdf:
+    title: Download the document
+    body: >-
+      Tap {ui_label} to save the document on your device. Keep it: your client may ask for it, and
+      you need it for your records.
+    ui_label: Get PDF
+    checkpoint: The PDF of your fatura-recibo is saved on your device.
+    branches:
+      send-to-client:
+        label: I want to send it to my client
+        body: >-
+          Your client can see the document in their own area of Portal das Finanças. To send it
+          anyway, attach the PDF you downloaded to an email or message.
+
+  done:
+    title: Done
+    body: >-
+      You issued the fatura-recibo for this payment. Tap "I issued it" and this task moves to done.

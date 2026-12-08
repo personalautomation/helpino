@@ -1,0 +1,104 @@
+# Official Portuguese terms of the pilot tasks (decision P10): fatura-recibo,
+# Segurança Social monthly payment, Segurança Social quarterly declaration, and
+# IVA (art. 53.º threshold and periodic declaration). They stay untranslated in
+# every language; glossary/<locale>.yaml explains them.
+#
+# `example` values are fake and the only identifiers allowed in content and
+# screenshots (content:check refuses any other 9- or 11-digit number).
+
+sources:
+  - id: at-portal
+    url: https://www.portaldasfinancas.gov.pt/
+    checked_on: null
+  - id: at-info
+    url: https://info.portaldasfinancas.gov.pt/ # [VERIFY] exact pages per term
+    checked_on: null
+  - id: civa
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/codigo-do-iva-indice.aspx # [VERIFY]
+    checked_on: null
+  - id: cirs
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/codigo-do-irs-indice.aspx # [VERIFY]
+    checked_on: null
+  - id: ss-portal
+    url: https://www.seg-social.pt/
+    checked_on: null
+  - id: ss-guia-independentes
+    url: https://www.seg-social.pt/ptss/pssd/documento/cmc1xyfxz00dekl2ynxz676sw
+    checked_on: null
+  - id: gov-pt-independentes
+    url: https://www.gov.pt/guias/trabalhar-por-conta-propria-guia-para-trabalhadores-independentes
+    checked_on: null
+
+terms:
+  # Identity and access
+  nif:
+    official: NIF
+    source: at-info
+    # The generic "consumidor final" NIF: valid in form, belongs to no person. [VERIFY]
+    example: "999999990"
+  niss:
+    official: NISS
+    source: ss-portal
+    example: "12345678901" # fake
+  senha-de-acesso:
+    official: Senha de acesso
+    source: at-portal
+  autoridade-tributaria:
+    official: Autoridade Tributária e Aduaneira (AT)
+    source: at-portal
+  portal-das-financas:
+    official: Portal das Finanças
+    source: at-portal
+  seguranca-social-direta:
+    official: Segurança Social Direta
+    source: ss-portal
+
+  # Being self-employed
+  trabalhador-independente:
+    official: Trabalhador independente
+    source: gov-pt-independentes
+  inicio-de-atividade:
+    official: Declaração de início de atividade
+    source: at-info
+
+  # Fatura-recibo
+  recibos-verdes:
+    official: Faturas e Recibos Verdes
+    source: at-portal
+  fatura-recibo:
+    official: Fatura-Recibo
+    source: at-info
+  adquirente:
+    official: Adquirente
+    source: at-info
+  retencao-na-fonte:
+    official: Retenção na fonte
+    source: cirs
+  irs:
+    official: IRS (Imposto sobre o Rendimento das Pessoas Singulares)
+    source: cirs
+
+  # IVA
+  iva:
+    official: IVA (Imposto sobre o Valor Acrescentado)
+    source: civa
+  regime-de-isencao-art53:
+    official: Regime especial de isenção (artigo 53.º do CIVA)
+    source: civa
+  declaracao-periodica-iva:
+    official: Declaração periódica do IVA
+    source: civa
+
+  # Segurança Social
+  declaracao-trimestral:
+    official: Declaração trimestral
+    source: ss-guia-independentes
+  contribuicao:
+    official: Contribuição
+    source: ss-guia-independentes
+  referencia-multibanco:
+    official: Referência Multibanco
+    source: ss-portal
+  iban:
+    official: IBAN
+    source: at-info

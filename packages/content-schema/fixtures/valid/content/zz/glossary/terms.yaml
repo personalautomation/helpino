@@ -1,0 +1,12 @@
+sources:
+  - id: gov-portal
+    url: https://gov.example.org/
+    checked_on: 2026-12-01
+terms:
+  nif:
+    official: NIF
+    source: gov-portal
+    example: "999999990"
+  receipt:
+    official: Recibo
+    source: gov-portal

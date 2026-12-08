@@ -1,0 +1,32 @@
+task: zz.sample-task
+version: 1
+portal: gov
+estimated_minutes: 2
+before_you_start:
+  - id: have-login
+steps:
+  - id: open-portal
+    kind: navigate
+    url: https://gov.example.org/
+    ui_label_pt: Entrar
+    checkpoint: true
+    glossary: [receipt]
+    sources: [gov-help]
+    branches:
+      - id: forgot-password
+      - id: wrong-page
+        goto_step: done
+    screenshot:
+      file: media/open-portal.svg
+      status: placeholder
+      shot: zz.sample-task/S01
+      page: Home page
+      capture: The home page with the login button.
+      mask: Nothing.
+  - id: done
+    kind: check
+    completes_with: issued
+    variants:
+      - id: short
+        when: { "==": [{ "var": "profile.short" }, true] }
+stuck_options: [show_again]

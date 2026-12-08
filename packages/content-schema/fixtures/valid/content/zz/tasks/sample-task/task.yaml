@@ -1,0 +1,28 @@
+id: zz.sample-task
+country: zz
+version: 1
+status: unverified
+verified_on: null
+verified_by: []
+trigger:
+  event: payment_received
+  when: { "==": [{ "var": "event.has_invoice" }, false] }
+due:
+  rule: zz.sample-task.due
+states:
+  - id: todo
+  - id: done
+    terminal: true
+actions:
+  - id: guide_me
+    opens: instruction
+  - id: issued
+    sets: done
+reminders:
+  - before: P1D
+  - after: P1D
+    repeat: P2D
+sources:
+  - id: gov-help
+    url: https://gov.example.org/help
+    checked_on: null

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://helpino.invalid/schemas/task.json",
+  "title": "content/<country>/tasks/<task>/task.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "country",
+    "version",
+    "status",
+    "verified_on",
+    "verified_by",
+    "states",
+    "actions",
+    "sources"
+  ],
+  "properties": {
+    "id": { "$ref": "defs.json#/$defs/taskId" },
+    "country": { "$ref": "defs.json#/$defs/country" },
+    "version": { "$ref": "defs.json#/$defs/version" },
+    "status": { "$ref": "defs.json#/$defs/status" },
+    "verified_on": {
+      "anyOf": [{ "$ref": "defs.json#/$defs/date" }, { "type": "null" }]
+    },
+    "verified_by": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "applies_when": { "$ref": "defs.json#/$defs/jsonLogic" },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event"],
+      "properties": {
+        "event": { "$ref": "defs.json#/$defs/snake" },
+        "when": { "$ref": "defs.json#/$defs/jsonLogic" }
+      }
+    },
+    "due": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": { "$ref": "defs.json#/$defs/ruleId" }
+      }
+    },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "$ref": "defs.json#/$defs/snake" },
+          "terminal": { "type": "boolean" }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id"],
+        "properties": {
+          "id": { "$ref": "defs.json#/$defs/snake" },
+          "opens": { "enum": ["instruction"] },
+          "sets": { "$ref": "defs.json#/$defs/snake" },
+          "remember": { "type": "boolean" }
+        }
+      }
+    },
+    "reminders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "before": { "$ref": "defs.json#/$defs/duration" },
+          "on_due": { "const": true },
+          "after": { "$ref": "defs.json#/$defs/duration" },
+          "repeat": { "$ref": "defs.json#/$defs/duration" }
+        },
+        "dependentRequired": { "repeat": ["after"] }
+      }
+    },
+    "sources": { "$ref": "defs.json#/$defs/sources" }
+  }
+}

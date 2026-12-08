@@ -15,8 +15,11 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
+    "content:check": "node packages/content-schema/src/cli.ts check",
+    "content:build": "node packages/content-schema/src/cli.ts build",
+    "content:shotlist": "node packages/content-schema/src/cli.ts shotlist",
     "e2e": "pnpm --filter @helpino/web e2e",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm content:check && pnpm test && pnpm build",
     "prepare": "git config core.hooksPath .githooks || true",
     "postinstall": "node scripts/install-browser.mjs"
   },

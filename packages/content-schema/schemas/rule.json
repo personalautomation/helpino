@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://helpino.invalid/schemas/rule.json",
+  "title": "content/<country>/rules/<year>/<rule>.yaml. Expressions stay opaque until M2.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "country", "tax_year", "status"],
+  "properties": {
+    "id": { "$ref": "defs.json#/$defs/ruleId" },
+    "country": { "$ref": "defs.json#/$defs/country" },
+    "tax_year": { "type": "integer", "minimum": 2000, "maximum": 2100 },
+    "status": { "$ref": "defs.json#/$defs/status" },
+    "sources": { "$ref": "defs.json#/$defs/sources" },
+    "params": {
+      "type": "object",
+      "propertyNames": { "$ref": "defs.json#/$defs/snake" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "source"],
+        "properties": {
+          "value": { "type": ["number", "string", "boolean"] },
+          "source": { "$ref": "defs.json#/$defs/slug" }
+        }
+      }
+    },
+    "applies_when": { "$ref": "defs.json#/$defs/jsonLogic" },
+    "on_event": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event", "update"],
+        "properties": {
+          "event": { "$ref": "defs.json#/$defs/snake" },
+          "when": { "$ref": "defs.json#/$defs/jsonLogic" },
+          "update": {
+            "anyOf": [
+              { "$ref": "#/$defs/ledgerUpdate" },
+              { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ledgerUpdate" } }
+            ]
+          }
+        }
+      }
+    },
+    "schedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["task", "every"],
+        "properties": {
+          "task": { "$ref": "defs.json#/$defs/taskId" },
+          "every": { "enum": ["month", "quarter", "year"] },
+          "due": { "$ref": "defs.json#/$defs/jsonLogic" },
+          "window": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from_day", "to_day"],
+            "properties": {
+              "from_day": { "type": "integer", "minimum": 1, "maximum": 31 },
+              "to_day": { "type": "integer", "minimum": 1, "maximum": 31 },
+              "month_offset": { "type": "integer", "minimum": 0, "maximum": 12 }
+            }
+          },
+          "prefill": {
+            "type": "object",
+            "additionalProperties": { "$ref": "defs.json#/$defs/jsonLogic" }
+          },
+          "skip_when": { "$ref": "defs.json#/$defs/jsonLogic" }
+        }
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "when"],
+        "properties": {
+          "id": { "$ref": "defs.json#/$defs/slug" },
+          "when": { "$ref": "defs.json#/$defs/jsonLogic" },
+          "creates_task": { "$ref": "defs.json#/$defs/taskId" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ledgerUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ledger", "key", "add"],
+      "properties": {
+        "ledger": { "$ref": "defs.json#/$defs/snake" },
+        "key": { "$ref": "defs.json#/$defs/jsonLogic" },
+        "add": { "$ref": "defs.json#/$defs/jsonLogic" }
+      }
+    }
+  }
+}

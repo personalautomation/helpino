@@ -1,0 +1,8 @@
+# Recorded when the user taps "I got paid". Rules that use it arrive in M2 (#5).
+id: payment_received
+fields:
+  date: { type: date, required: true }
+  amount: { type: money, currency: EUR, required: true } # as on the receipt
+  category: { type: enum, values: [services, goods, rent, other], default: services }
+  client_type: { type: enum, values: [company_pt, individual_pt, abroad_eu, abroad_non_eu] }
+  has_invoice: { type: boolean, default: false }

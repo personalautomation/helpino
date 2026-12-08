@@ -1,0 +1,27 @@
+task:
+  title: Do the sample task
+  summary: A task for tests.
+actions:
+  guide_me:
+    label: Guide me
+  issued:
+    label: Done it
+before_you_start:
+  have-login: You can log in.
+steps:
+  open-portal:
+    title: Open the portal
+    body: Tap {ui_label}. Use NIF 999999990 in examples.
+    ui_label: Log in
+    checkpoint: You see the home page.
+    branches:
+      forgot-password:
+        label: I forgot my password
+        body: Ask for a new one.
+      wrong-page:
+        label: I see another page
+  done:
+    title: Done
+    variants:
+      short:
+        title: All done
