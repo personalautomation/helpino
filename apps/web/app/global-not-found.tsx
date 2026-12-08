@@ -15,11 +15,11 @@ export default function GlobalNotFound() {
           {en.common.skipToContent}
         </a>
         <header className="site-header">
-          <a className="brand" href="/" aria-label={en.common.home}>
+          <a className="brand" href="/">
             <span className="brand-mark" aria-hidden="true">
               H
             </span>
-            Helpino
+            Helpino<span className="visually-hidden">{en.common.homeSuffix}</span>
           </a>
         </header>
         <main id="content" className="message" tabIndex={-1}>

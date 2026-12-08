@@ -14,11 +14,11 @@ export async function SiteHeader({ locale, path }: { locale: Locale; path: strin
   >;
   return (
     <header className="site-header">
-      <a className="brand" href={`/${locale}`} aria-label={t("home")}>
+      <a className="brand" href={`/${locale}`}>
         <span className="brand-mark" aria-hidden="true">
           H
         </span>
-        Helpino
+        Helpino<span className="visually-hidden">{t("homeSuffix")}</span>
       </a>
       <LanguageSwitcher current={locale} label={t("language")} paths={paths} />
     </header>

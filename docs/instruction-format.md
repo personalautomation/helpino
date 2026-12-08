@@ -345,8 +345,8 @@ From the bundle the app builds:
 
 | Output | Used by |
 |---|---|
-| Instruction pages (3 layouts) | PWA |
-| `/i/<country>/<task>/<step>.<lang>.md` + `llms.txt` | Any AI chat, search engines |
+| Instruction pages (3 layouts) — built in M3 | PWA |
+| `/i/<country>/<task>/<step>.<lang>.md` + `llms.txt` — built in M3 | Any AI chat, search engines |
 | Prepared prompts for "Help with this step" (instruction text only, no personal data) | Help buttons |
 | Action button sets per task | App, Telegram bot, web push |
 | Core API (REST + OpenAPI) | Later AI integrations |

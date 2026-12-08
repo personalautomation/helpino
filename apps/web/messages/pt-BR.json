@@ -5,7 +5,7 @@
   },
   "common": {
     "skipToContent": "Pular para o conteúdo",
-    "home": "Helpino, página inicial",
+    "homeSuffix": ", página inicial",
     "language": "Idioma"
   },
   "landing": {

@@ -5,7 +5,7 @@
   },
   "common": {
     "skipToContent": "Перейти до вмісту",
-    "home": "Helpino, головна сторінка",
+    "homeSuffix": ", головна сторінка",
     "language": "Мова"
   },
   "landing": {
