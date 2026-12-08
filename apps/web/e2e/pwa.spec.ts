@@ -31,12 +31,33 @@ const startKey = (page: Page) =>
     return stored?.headers.get("x-helpino-key") ?? null;
   });
 
+// Records the page's own `register()` call (the first one), so a test can wait for it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const container = ServiceWorkerContainer.prototype;
+    const register = container.register;
+    container.register = function (...args) {
+      const done = register.apply(this, args);
+      const w = window as { pageRegistered?: Promise<unknown> };
+      w.pageRegistered ??= done.catch(() => undefined);
+      return done;
+    };
+  });
+});
+
 /**
- * Resolves once the page has registered its worker and posted the message it sends then:
- * the component marks the page only after that (components/service-worker.tsx).
+ * Resolves once a shown page has sent the message it sends after registering its worker:
+ * the page's `register()` has settled, the task it settled in has run (the component then
+ * waits on `ready`, before this does), and the worker is active.
  */
-const pageMessagesSent = (page: Page) =>
-  expect(page.locator("html[data-service-worker=registered]")).toBeAttached();
+const pageMessagesSent = async (page: Page) => {
+  await page.waitForFunction(() => "pageRegistered" in window);
+  await page.evaluate(async () => {
+    await (window as { pageRegistered?: Promise<unknown> }).pageRegistered;
+    await new Promise((resolve) => setTimeout(resolve));
+    await navigator.serviceWorker.ready;
+  });
+};
 
 /** Asks the active worker to note where `/` goes, as a shown page does; returns the inputs. */
 const askWorker = async (page: Page) => {

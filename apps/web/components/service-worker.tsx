@@ -29,34 +29,29 @@ function startInputs(): string {
 export function ServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    // The worker that is active now, not the one found at registration: a deploy while the
-    // tab stays open replaces it.
-    const note = () => {
+    const post = (registration: ServiceWorkerRegistration | undefined) => {
       if (document.visibilityState !== "visible") return;
-      const inputs = startInputs();
-      void navigator.serviceWorker.ready.then((registration) =>
-        registration.active?.postMessage({ noteStartLocale: inputs }),
-      );
+      registration?.active?.postMessage({ noteStartLocale: startInputs() });
     };
-    const stop = () => {
+    // Each later showing tells the worker active now, not the one found at registration (a
+    // deploy while the tab stays open replaces it), and never waits for one: with no worker,
+    // or one that failed to install, nothing is sent and nothing is left pending.
+    const note = () => void navigator.serviceWorker.getRegistration().then(post);
+    navigator.serviceWorker
+      .register(SCRIPT_URL, { scope: "/" })
+      // The first time, the worker is still installing: wait for it once.
+      .then(() => navigator.serviceWorker.ready)
+      .then(post)
+      .catch(() => {
+        // Without it the app works as a plain website. A failed update of a worker already
+        // active leaves that worker, which later showings still tell.
+      });
+    window.addEventListener("pageshow", note);
+    document.addEventListener("visibilitychange", note);
+    return () => {
       window.removeEventListener("pageshow", note);
       document.removeEventListener("visibilitychange", note);
     };
-    navigator.serviceWorker
-      .register(SCRIPT_URL, { scope: "/" })
-      .then(() => {
-        note();
-        return navigator.serviceWorker.ready;
-      })
-      .then(() => {
-        // For the e2e tests: note()'s message, waiting on the same `ready`, is posted by now.
-        document.documentElement.dataset["serviceWorker"] = "registered";
-      })
-      // Without it the app works as a plain website, and there is no worker to tell.
-      .catch(stop);
-    window.addEventListener("pageshow", note);
-    document.addEventListener("visibilitychange", note);
-    return stop;
   }, []);
   return null;
 }
