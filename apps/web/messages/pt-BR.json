@@ -1,0 +1,50 @@
+{
+  "meta": {
+    "title": "Helpino",
+    "description": "Ajuda gratuita com suas obrigações em Portugal, passo a passo, no seu idioma."
+  },
+  "common": {
+    "skipToContent": "Pular para o conteúdo",
+    "home": "Helpino, página inicial",
+    "language": "Idioma"
+  },
+  "landing": {
+    "slogan": "Primeiro a obrigação, depois a diversão",
+    "productLine": "A papelada chata, resolvida. O resto do seu tempo é seu.",
+    "intro": "O Helpino é gratuito. Ele guia você pelas obrigações em Portugal passo a passo, no seu idioma.",
+    "guidesHeading": "Guias",
+    "minutes": "Cerca de {minutes} min"
+  },
+  "guide": {
+    "draftNotice": "Rascunho: este guia ainda não foi conferido com as fontes oficiais. Confira cada passo no portal.",
+    "notTranslated": "Este guia ainda não foi traduzido para o seu idioma, por isso aparece em inglês.",
+    "overview": "Resumo do guia",
+    "beforeYouStart": "Antes de começar",
+    "steps": "Passos",
+    "allSteps": "Todos os passos",
+    "start": "Começar",
+    "stepOf": "Passo {current} de {total}",
+    "back": "Voltar",
+    "next": "Próximo",
+    "finish": "Concluir",
+    "stepNavigation": "Navegação entre passos",
+    "checkpoint": "Agora você deve ver",
+    "somethingDifferent": "Aparece algo diferente?",
+    "words": "Termos deste passo",
+    "openPortal": "Abrir o {portal}",
+    "newTab": "(abre em uma nova aba)",
+    "screenshot": "Captura de tela: {page}",
+    "placeholder": "Imagem provisória: a captura de tela real vem depois.",
+    "minutes": "Cerca de {minutes} min"
+  },
+  "notFound": {
+    "title": "Página não encontrada",
+    "body": "Não existe nenhuma página neste endereço. Ela pode ter mudado de lugar, ou o link tem um erro.",
+    "back": "Ir para a página inicial"
+  },
+  "offline": {
+    "title": "Você está sem conexão",
+    "body": "Esta página ainda não foi salva neste dispositivo. As páginas que você já abriu continuam abrindo sem conexão.",
+    "back": "Ir para a página inicial"
+  }
+}

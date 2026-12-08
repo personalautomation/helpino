@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 
 /**
  * Content policy in report-only mode first: it is made exact from the reports
@@ -35,12 +36,19 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript sources.
-  transpilePackages: ["@helpino/content-schema"],
+  transpilePackages: ["@helpino/content-schema", "@helpino/ui"],
   devIndicators: false,
+  // Unknown URLs outside a locale (`/foo/bar/baz/qux`) get a page of their own:
+  // the root layout sits under `[locale]`, so there is no layout to compose one from.
+  experimental: { globalNotFound: true },
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // The service worker is checked for updates on every visit, never served stale.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+    ];
   },
 };
 
-export default nextConfig;
+export default createNextIntlPlugin("./i18n/request.ts")(nextConfig);

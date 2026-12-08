@@ -1,0 +1,50 @@
+{
+  "meta": {
+    "title": "Helpino",
+    "description": "Free help with your obligations in Portugal, step by step, in your language."
+  },
+  "common": {
+    "skipToContent": "Skip to content",
+    "home": "Helpino, home page",
+    "language": "Language"
+  },
+  "landing": {
+    "slogan": "Business before pleasure",
+    "productLine": "Boring paperwork, done. The rest of your time is yours.",
+    "intro": "Helpino is free. It guides you through obligations in Portugal step by step, in your language.",
+    "guidesHeading": "Guides",
+    "minutes": "About {minutes} min"
+  },
+  "guide": {
+    "draftNotice": "Draft: this guide has not been checked against official sources yet. Check every step on the portal.",
+    "notTranslated": "This guide is not translated into your language yet, so it is shown in English.",
+    "overview": "Guide overview",
+    "beforeYouStart": "Before you start",
+    "steps": "Steps",
+    "allSteps": "All steps",
+    "start": "Start",
+    "stepOf": "Step {current} of {total}",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "stepNavigation": "Step navigation",
+    "checkpoint": "You should now see",
+    "somethingDifferent": "Something different?",
+    "words": "Words on this step",
+    "openPortal": "Open {portal}",
+    "newTab": "(opens in a new tab)",
+    "screenshot": "Screenshot: {page}",
+    "placeholder": "Placeholder picture: the real screenshot comes later.",
+    "minutes": "About {minutes} min"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "There is no page at this address. It may have moved, or the link has a typo.",
+    "back": "Go to the home page"
+  },
+  "offline": {
+    "title": "You are offline",
+    "body": "This page was not saved on this device yet. Pages you opened before still open without a connection.",
+    "back": "Go to the home page"
+  }
+}

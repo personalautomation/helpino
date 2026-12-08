@@ -1,3 +1,10 @@
 packages:
   - apps/*
   - packages/*
+
+# Build scripts of dependencies, decided one by one. next-intl's message
+# extractor pulls in these two; the app uses neither at run time, and both ship
+# prebuilt binaries, so their install scripts are not needed.
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
