@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkContent, MAX_MEDIA_BYTES } from "./check.ts";
@@ -280,6 +280,58 @@ describe("references must resolve (AC4)", () => {
   });
 });
 
+describe("what the bundle would lose or ship wrongly", () => {
+  it("two rule files with the same id", () => {
+    const root = fixtureCopy();
+    const rules = join(root, "content/zz/rules");
+    mkdirSync(join(rules, "2025"));
+    const text = readFileSync(join(rules, "2026/ss-independent.yaml"), "utf8");
+    writeFileSync(
+      join(rules, "2025/ss-independent.yaml"),
+      text.replace("tax_year: 2026", "tax_year: 2025"),
+    );
+    expectOneError(checkContent(root), 'rule id "zz.ss-independent" is already used by');
+  });
+
+  it("a variant reading an event field that does not exist", () => {
+    const result = checkWith({
+      file: `${TASK}/instruction.yaml`,
+      from: '{ "var": "profile.short" }',
+      to: '{ "var": "event.has_invoce" }',
+    });
+    expectOneError(
+      result,
+      "instruction.yaml:",
+      'event.has_invoce is not a field of event "payment_received"',
+    );
+  });
+
+  it("a variant reading a field the event has", () => {
+    const result = checkWith({
+      file: `${TASK}/instruction.yaml`,
+      from: '{ "var": "profile.short" }',
+      to: '{ "var": "event.has_invoice" }',
+    });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it("a translation using an argument its English text does not", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/ru.yaml`,
+      from: "RU Tap {ui_label}.",
+      to: "RU Tap {ui_lable}.",
+    });
+    expectOneError(result, "ru.yaml:", "ru: {ui_lable} in steps.");
+  });
+
+  it("a translation into a locale the country does not list", () => {
+    const root = fixtureCopy();
+    const strings = join(root, TASK, "strings");
+    copyFileSync(join(strings, "ru.yaml"), join(strings, "uk.yaml"));
+    expectOneError(checkContent(root), "uk.yaml", '"uk" is not among the locales of zz');
+  });
+});
+
 describe("screenshots and examples", () => {
   it("a step that changes the screen without a screenshot", () => {
     const result = checkWith({
@@ -321,6 +373,25 @@ describe("screenshots and examples", () => {
       to: "Use NIF 245678901",
     });
     expectOneError(result, "en.yaml:", "245678901 looks like a NIF");
+  });
+
+  it.each([
+    ["at the end of a sentence", "Use NIF 245678901.", "245678901"],
+    ["before a comma", "Use NIF 245678901, then", "245678901"],
+    ["in groups of three", "Use NIF 245 678 901", "245678901"],
+    ["as a spaced NISS", "Use NIF 123 456 789 01", "12345678901"],
+  ])("a real-looking number %s", (_, to, number) => {
+    const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
+    expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
+  });
+
+  it("a decimal or a longer number is no NIF", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use NIF 999999990 (0.123456789 or 1234567890123)",
+    });
+    expect(errorsOf(result)).toEqual([]);
   });
 });
 

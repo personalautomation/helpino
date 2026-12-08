@@ -21,6 +21,8 @@ import {
   type TaskFile,
 } from "./types.ts";
 
+/** A number shaped like a NIF (9 digits) or a NISS (11), see scanText. */
+const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d[.,])(\d{3} ?\d{3} ?\d{3}(?: ?\d{2})?)(?![.,]?\d)/g;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -295,7 +297,9 @@ class CountryChecker {
 
     const instruction = task.instruction?.valid ? task.instruction.file : undefined;
     if (!instruction) return;
-    this.checkInstruction(task, id, instruction, actions, sources);
+    const trigger = data.trigger ? this.country.events.get(data.trigger.event) : undefined;
+    const event = trigger?.valid ? trigger.file.data : undefined;
+    this.checkInstruction(task, id, instruction, actions, sources, event);
     const english = task.strings.get(SOURCE_LOCALE);
     if (english?.valid) this.checkTaskStrings(task, id, taskFile, instruction, english.file);
   }
@@ -328,6 +332,7 @@ class CountryChecker {
     file: YamlFile<InstructionFile>,
     actions: Set<string>,
     sources: Set<string>,
+    event: EventFile | undefined,
   ): void {
     const { country, findings } = this;
     const data = file.data;
@@ -359,6 +364,13 @@ class CountryChecker {
       const name = `step "${step.id}"`;
       this.uniqueIds(file, [...path, "branches"], step.branches ?? [], "branch");
       this.uniqueIds(file, [...path, "variants"], step.variants ?? [], "variant");
+      // A variant reads the same event as the task's trigger: a field it
+      // does not have makes the variant never match.
+      if (event) {
+        step.variants?.forEach((variant, v) => {
+          this.checkEventVars(file, [...path, "variants", v, "when"], variant.when, event);
+        });
+      }
       step.branches?.forEach((branch, b) => {
         if (
           branch.goto_step !== undefined &&
@@ -578,16 +590,35 @@ class CountryChecker {
         }
       }
     });
+    // Outside a step's own texts nothing defines an argument.
+    for (const [key, text] of flat) {
+      if (key.startsWith("steps.")) continue;
+      for (const argument of icuArguments(text)) {
+        this.findings.error(
+          `task ${taskId}: {${argument}} in ${key} is not defined outside a step's texts`,
+          at(english, key.split(".")),
+        );
+      }
+    }
   }
 
   // --- rules --------------------------------------------------------------
 
   private checkRules(): void {
     const { country, findings } = this;
+    // The bundle keys rules by id, so a second file with the same id would
+    // silently replace the first.
+    const seen = new Map<string, string>();
     for (const rule of country.rules) {
       if (!rule.valid) continue;
       const { file } = rule;
       const data = file.data;
+      const first = seen.get(data.id);
+      if (first !== undefined) {
+        findings.error(`rule id "${data.id}" is already used by ${first}`, at(file, ["id"]));
+      } else {
+        seen.set(data.id, file.path);
+      }
       const year = /\/rules\/(\d{4})\//.exec(file.path)?.[1];
       if (data.country !== country.id) {
         findings.error(`country "${data.country}" must be "${country.id}"`, at(file, ["country"]));
@@ -685,9 +716,33 @@ class CountryChecker {
         findings.error(`"${locale}" is not a pilot locale`, { file: tfile.path });
         continue;
       }
+      const locales = this.country.country?.valid
+        ? this.country.country.file.data.locales
+        : undefined;
+      if (locales && !locales.includes(locale)) {
+        findings.error(
+          `"${locale}" is not among the locales of ${this.country.id} (country.yaml)`,
+          { file: tfile.path },
+        );
+        continue;
+      }
       if (!translation.valid) continue;
       if (!("_meta" in tfile.data)) {
         findings.error("a translation needs _meta (source, status, reviewed_by)", at(tfile));
+      }
+      // A translation may only use the arguments its English text uses: the
+      // app fills in those, and shows any other as written.
+      const source = flattenStrings(file.data);
+      for (const [key, text] of flattenStrings(tfile.data)) {
+        const allowed = new Set(icuArguments(source.get(key) ?? ""));
+        for (const argument of icuArguments(text)) {
+          if (!allowed.has(argument)) {
+            findings.error(
+              `${locale}: {${argument}} in ${key} is not in its English text`,
+              at(tfile, key.split(".")),
+            );
+          }
+        }
       }
       const state = classifyTranslation(file.data, tfile.data);
       for (const key of state.stale) {
@@ -734,8 +789,12 @@ class CountryChecker {
     for (const file of this.allFiles()) {
       verifyMarkers += file.text.match(/\[VERIFY\]/g)?.length ?? 0;
       file.text.split("\n").forEach((line, index) => {
-        for (const match of line.matchAll(/(?<![\d.,])(\d{9}|\d{11})(?![\d.,])/g)) {
-          const number = match[1] ?? "";
+        // 9 or 11 digits, written together or in groups of three (NIF
+        // 123 456 789, NISS 123 456 789 01). Sentence punctuation after it
+        // does not hide it; a digit run that is part of a longer or decimal
+        // number is not one.
+        for (const match of line.matchAll(NUMBER_LIKE_NIF)) {
+          const number = (match[1] ?? "").replaceAll(" ", "");
           if (!this.examples.has(number)) {
             this.findings.error(
               `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml`,

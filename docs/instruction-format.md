@@ -252,7 +252,8 @@ steps:
 
 English must hold the text of every step (`title`, plus `checkpoint` and `ui_label` where the step
 needs them), before-you-start item, action and branch, and nothing else: an unknown key is an
-error. In step texts, `{ui_label}` is the only argument, and only on steps with `ui_label_pt`.
+error. In step texts, `{ui_label}` is the only argument, and only on steps with `ui_label_pt`;
+outside the step texts no argument is defined.
 
 ```yaml
 # strings/ru.yaml
@@ -278,7 +279,8 @@ task:
   translation labelled as such) until it is reviewed. The bundle carries the stale and missing
   keys per locale for that fallback.
 - The English file has no `_meta` or `_hashes`; a translation must have `_meta`. Translation file
-  names are pilot locales.
+  names are pilot locales listed in the country's `locales`, and a translated text uses only the
+  arguments of its English text.
 - Placeholders use ICU MessageFormat (`{ui_label}`, plurals, dates) — rendered by `next-intl`.
 - Official terms are never translated inline; they are referenced from the glossary.
 
@@ -302,7 +304,8 @@ terms:
 
 Every term has an English explanation in `glossary/en.yaml`. `example` values are the only 9- or
 11-digit numbers allowed anywhere in content: `content:check` refuses anything that looks like a
-real NIF or NISS.
+real NIF or NISS, written together or in groups of three (`245 678 901`), and also when a full stop
+or comma follows it.
 
 ```yaml
 # glossary/ru.yaml
