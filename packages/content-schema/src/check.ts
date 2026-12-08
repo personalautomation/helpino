@@ -35,12 +35,44 @@ const NUMBER_LIKE_NIF =
 const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d)/;
 const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
 /**
- * An international prefix before a grouped number: `+` and a country code of
- * one to three digits (+351, +34, +420), or 00351 (00 and another code reads
- * as a document number: 0034, 001), as a word of its own: after the line's
- * start or any sign but a letter or digit (a space, `(`, a quote, `tel:`).
+ * Country codes of the places whose phone numbers have nine digits and are
+ * written in groups of three (+351 217 206 700, +34 912 345 678, +48 …):
+ * Portugal and its neighbours, the countries most of its residents come from,
+ * and the Portuguese-speaking ones. A `+` with any other digits is not taken
+ * for a phone (saldo +100 245 678 901).
  */
-const PHONE_PREFIX = /(?:^|[^\w+])(?:\+\d{1,3}|00351)\)?[ \u00A0.-]?$/;
+const PHONE_CODES = [
+  "351",
+  "34",
+  "33",
+  "31",
+  "32",
+  "40",
+  "41",
+  "44",
+  "48",
+  "244",
+  "245",
+  "258",
+  "352",
+  "353",
+  "359",
+  "380",
+  "385",
+  "420",
+  "421",
+];
+/**
+ * An international prefix before a grouped number: `+` and one of PHONE_CODES,
+ * or 00351 (00 and another code reads as a document number: 0034, 001), as a
+ * word of its own: after the line's start or any sign but a letter or digit (a
+ * space, `(`, a quote, `tel:`).
+ */
+const PHONE_PREFIX = new RegExp(
+  `(?:^|[^\\w+])(?:\\+(?:${PHONE_CODES.join("|")})|00351)\\)?[ \\u00A0.-]?$`,
+);
+/** A grouped match right after a bare `+` that starts with a 3-digit code: +420 245 671 234. */
+const PHONE_CODE_START = new RegExp(`^(?:${PHONE_CODES.filter((c) => c.length === 3).join("|")})`);
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -876,7 +908,7 @@ class CountryChecker {
             const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
             const phone =
               PHONE_PREFIX.test(before) ||
-              (/(?:^|[^\w+])\+$/.test(before) && raw.startsWith("351"));
+              (/(?:^|[^\w+])\+$/.test(before) && PHONE_CODE_START.test(raw));
             if (code || phone) continue;
           }
           let number = raw.replace(/\D/g, "");
