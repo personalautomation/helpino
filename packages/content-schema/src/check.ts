@@ -28,6 +28,9 @@ import {
  * judged in scanText (a list or a decimal).
  */
 const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d\.)(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d)/g;
+/** The same shape, as the whole digit run on the other side of a comma (a list of NIFs). */
+const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|\.\d)/;
+const NIF_BEFORE_COMMA = /(?<!\d|\d\.)\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -766,13 +769,9 @@ class CountryChecker {
       const state = classifyTranslation(file.data, tfile.data);
       // A translation may only use the arguments its English text uses: the
       // app fills in those, and shows any other as written. Where the bundle
-      // records stale keys, a key stale against a recorded hash, or orphan, is
-      // not shown (English is), so it is only warned about below. A key with
-      // no hash recorded is still checked.
-      const hashes = (tfile.data["_hashes"] ?? {}) as Record<string, string>;
-      const unshown = new Set(
-        spec.fallsBack ? [...state.stale.filter((key) => key in hashes), ...state.orphan] : [],
-      );
+      // records stale keys (task strings), a stale or orphan key is not shown
+      // (English is), so it is only warned about below.
+      const unshown = new Set(spec.fallsBack ? [...state.stale, ...state.orphan] : []);
       for (const [key, text] of flattenStrings(tfile.data)) {
         if (unshown.has(key)) continue;
         const allowed = new Set(icuArguments(flat.get(key) ?? ""));
@@ -838,17 +837,22 @@ class CountryChecker {
           const raw = match[1] ?? "";
           const before = line.slice(0, match.index);
           const after = line.slice(match.index + raw.length);
-          // A comma joins a list of NIFs (245678901,123456789); next to any
+          // A comma joins a list of NIFs (245678901,123 456 789); next to any
           // other digit run it is a decimal comma (0,123456789; 245678901,50).
-          const runBefore = /(\d+),$/.exec(before)?.[1];
-          const runAfter = /^,(\d+)/.exec(after)?.[1];
-          if ([runBefore, runAfter].some((run) => run && run.length !== 9 && run.length !== 11)) {
-            continue;
+          if (/\d,$/.test(before) && !NIF_BEFORE_COMMA.test(before)) continue;
+          if (/^,\d/.test(after) && !NIF_AFTER_COMMA.test(after)) continue;
+          const separator = match[2] ?? "";
+          const grouped = separator !== "";
+          // Grouped, a group of one to three digits before it, or of three
+          // after it, joined by the same separator makes it part of a longer
+          // number (1 123 456 789, +351 217 206 700, 123 456 789 012). Any
+          // other number next to it is separate (NIF 123 456 789 5 times).
+          if (grouped) {
+            const groupBefore =
+              before.endsWith(separator) && /(?:^|\D)\d{1,3}$/.test(before.slice(0, -1));
+            const groupAfter = after.startsWith(separator) && /^\d{3}(?!\d)/.test(after.slice(1));
+            if (groupBefore || groupAfter) continue;
           }
-          const grouped = (match[2] ?? "") !== "";
-          // Grouped, a digit group next to it means a longer number
-          // (123 456 789 012, 1-123-456-789, +351 217 206 700).
-          if (grouped && (/\d[ \u00A0.-]$/.test(before) || /^[ \u00A0.-]\d/.test(after))) continue;
           let number = raw.replace(/\D/g, "");
           if (this.examples.has(number)) continue;
           // "NIF 999 999 990 15 days": a NIF and a number, unless it is a valid NISS.
@@ -859,7 +863,7 @@ class CountryChecker {
           }
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped ? " (a phone number? write it with its +351 prefix)" : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its +351 prefix)" : ""}`,
             { file: file.path, line: index + 1 },
           );
         }

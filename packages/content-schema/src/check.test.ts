@@ -358,13 +358,16 @@ describe("what the bundle would lose or ship wrongly", () => {
     );
   });
 
-  it("a translation key with no recorded hash still has its arguments checked", () => {
+  it("a task translation key with no recorded hash is stale, so a wrong argument in it is only a warning", () => {
     const result = checkWith({
       file: `${TASK}/strings/ru.yaml`,
       from: / {2}steps\.open-portal\.body: \w+\n([^]*)RU Tap \{ui_label\}/,
       to: "$1RU Tap {ui_lable}",
     });
-    expect(errorsOf(result)).toContainEqual(expect.stringContaining("ru: {ui_lable} in steps."));
+    expect(errorsOf(result)).toEqual([]);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining("ru: steps.open-portal.body is stale"),
+    );
   });
 
   it("a stale glossary translation, which the app cannot fall back from, has its arguments checked", () => {
@@ -460,9 +463,24 @@ describe("screenshots and examples", () => {
     ["first in a comma-joined list", "NIFs 245678901,999999990", "245678901"],
     ["second in a comma-joined list", "NIFs 999999990,245678901", "245678901"],
     ["grouped before a 2-digit number", "Use NIF 123 456 789 15 days", "123456789"],
+    ["grouped before a 1-digit number", "Use NIF 123 456 789 5 times", "123456789"],
+    ["grouped before a year", "Use NIF 123 456 789 2025", "123456789"],
+    ["grouped after a year", "Em 2025 123 456 789", "123456789"],
+    ["first in a comma-joined grouped list", "NIFs 123 456 789,999 999 990", "123456789"],
+    ["second in a comma-joined grouped list", "NIFs 999 999 990,123 456 789.", "123456789"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
+  });
+
+  it("a grouped NISS gets no phone-number hint", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use NISS 123 456 789 02",
+    });
+    expectOneError(result, "12345678902 looks like a NIF");
+    expect(errorsOf(result)[0]).not.toContain("+351");
   });
 
   it("a grouped number without a valid check digit is no NIF (a phone number)", () => {
