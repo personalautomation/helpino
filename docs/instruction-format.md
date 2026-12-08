@@ -311,7 +311,7 @@ another (`245678901,123456789`); or in groups of three (`123 456 789`, separated
 spaces, full stops or hyphens) when its check digit is valid, since phone numbers are written the
 same way (`300 502 502`). Digits that are part of a decimal (`0,123456789`), of a longer code
 joined by full stops or hyphens (`PT-2025-123-456-789`, `217 206 700-1`) or of a phone number with
-its international prefix (`+351 217 206 700`, `00351 …`, `(+351) …`) are not one. A number next to
+Portugal's international prefix (`+351 217 206 700`, `00351 …`, `(+351) …`) are not one. A number next to
 it after a space is a separate number (`Passo 2 123 456 789`), so a longer number grouped with
 spaces is refused when a valid NIF sits in it; a phone number refused by chance is written with its
 `+351` prefix.

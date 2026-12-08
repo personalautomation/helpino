@@ -25,12 +25,17 @@ import {
  * A number shaped like a NIF (9 digits) or a NISS (11), written together or in
  * groups of three with one kind of separator (space, no-break space, full stop
  * or hyphen), see scanText. Group 2 is the separator. A comma next to it is
- * judged in scanText (a list or a decimal).
+ * judged in scanText (a list or a decimal). The match is a lookahead, so
+ * matches overlap: a group of three before a NIF (100 123 456 789) does not
+ * hide it.
  */
-const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d\.)(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d)/g;
+const NUMBER_LIKE_NIF =
+  /(?<!\d)(?<!\d\.)(?=(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d))/g;
 /** The same shape, as the whole digit run on the other side of a comma (a list of NIFs). */
-const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d|\1\d)/;
+const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d)/;
 const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
+/** Portugal's international prefix, as a word of its own before a grouped number. */
+const PHONE_PREFIX = /(?:^|[\s(])(?:\+|00)351\)?[ \u00A0.-]?$/;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -787,7 +792,7 @@ class CountryChecker {
       const hashes = (tfile.data["_hashes"] ?? {}) as Record<string, string>;
       for (const key of state.stale) {
         findings.warning(
-          key in hashes
+          Object.hasOwn(hashes, key)
             ? `${locale}: ${key} is stale (its English text changed since it was translated)`
             : `${locale}: ${key} has no recorded hash in _hashes, so it counts as stale`,
           at(tfile, key.split(".")),
@@ -850,13 +855,15 @@ class CountryChecker {
           // it part of a longer code (PT-2025-123-456-789, 217-206-700-0123,
           // 217 206 700-1), and an international prefix a phone number
           // (+351 217 206 700, 00351 …, (+351) …; or the match starts with
-          // the prefix: +351 217 207 000). A number next to it after
+          // the prefix: +351 217 207 000). Only Portugal's: its numbers are the
+          // ones written 3-3-3. A number next to it after
           // a space is separate (Passo 2 123 456 789; 123 456 789 100 vezes),
           // as is every space-grouped number around it: they cannot be told
           // apart, and a real NIF must not ship.
           if (grouped) {
             if (/\d[.-]$/.test(before) || /^[.-]\d/.test(after)) continue;
-            if (/(?:\+|(?<!\d)00)(?:\d{1,3}\)?[ \u00A0.-]?)?$/.test(before)) continue;
+            if (PHONE_PREFIX.test(before)) continue;
+            if (/(?:^|[\s(])\+$/.test(before) && raw.startsWith("351")) continue;
           }
           let number = raw.replace(/\D/g, "");
           if (this.examples.has(number)) continue;

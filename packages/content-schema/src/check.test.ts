@@ -471,6 +471,24 @@ describe("screenshots and examples", () => {
     ["grouped after a 1-digit group", "Use NIF 1 123 456 789", "123456789"],
     ["first in a comma-joined grouped list", "NIFs 123 456 789,999 999 990", "123456789"],
     ["second in a comma-joined grouped list", "NIFs 999 999 990,123 456 789.", "123456789"],
+    [
+      "first in a grouped list before a number",
+      "NIFs 123 456 789,999 999 990 2 vezes",
+      "123456789",
+    ],
+    [
+      "after a list comma and a longer spaced number",
+      "Use NIF 999999990, ref 217 207 000 012,245678901",
+      "245678901",
+    ],
+    [
+      "before a list comma and a longer spaced number",
+      "Use NIF 999999990, ref 245678901,217 207 000 012",
+      "245678901",
+    ],
+    ["grouped after a code starting with 00", "Formulário 001 123 456 789", "123456789"],
+    ["grouped after a word ending in 00 and digits", "Ref. A0012 123 456 789", "123456789"],
+    ["grouped after another country's prefix", "Ligue +44 123 456 789", "123456789"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
@@ -517,8 +535,8 @@ describe("screenshots and examples", () => {
     ["a phone with +351 and a no-break space", "Use NIF 999999990, call +351\u00A0217 206 700"],
     ["a phone with (+351)", "Use NIF 999999990, call (+351) 217 206 700"],
     [
-      "a list comma before a longer grouped number",
-      "Use NIF 999999990, ref 245678901,217 207 000 012",
+      "a list comma before a longer hyphenated number",
+      "Use NIF 999999990, ref 245678901,217-207-000-012",
     ],
   ])("a 9-digit run in %s is no NIF", (_, to) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
