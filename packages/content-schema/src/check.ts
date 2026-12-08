@@ -78,9 +78,21 @@ const PHONE_PREFIX = new RegExp(
 /**
  * A grouped match right after a bare `+` that starts with a 3-digit code: in
  * scanText it is a phone only when it is three groups of three and one more
- * group of three, the phone's last, ends the number: +420 245 671 234.
+ * group of three, the phone's last, follows with the same separator: +420 245
+ * 671 234. See lastPhoneGroup.
  */
 const PHONE_CODE_START = new RegExp(`^(?:${PHONE_CODES.filter((c) => c.length === 3).join("|")})`);
+/**
+ * The phone's last group after a bare-plus match: the same separator and three
+ * digits, not followed by another group of three with that separator (+421 000
+ * 678 912 345 is a longer number). A word, a sign, a shorter number or another
+ * separator after it is not the phone's (+420.245.671.234 2 vezes, +420 245
+ * 671 234 24h).
+ */
+function lastPhoneGroup(separator: string): RegExp {
+  const sep = separator.replace(".", "\\.");
+  return new RegExp(`^${sep}\\d{3}(?!\\d|${sep}\\d{3}(?!\\d))`);
+}
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -919,8 +931,7 @@ class CountryChecker {
               (/(?:^|[^\w+])\+$/.test(before) &&
                 PHONE_CODE_START.test(raw) &&
                 raw.replace(/\D/g, "").length === 9 &&
-                after.startsWith(separator) &&
-                /^\d{3}(?!\d|[ \u00A0.-]\d)/.test(after.slice(separator.length)));
+                lastPhoneGroup(separator).test(after));
             if (code || phone) continue;
           }
           let number = raw.replace(/\D/g, "");

@@ -561,6 +561,13 @@ describe("screenshots and examples", () => {
     ["an Angolan phone whose code starts a valid NIF", "Use NIF 999999990, call +244 000 670 123"],
     ["a Moroccan phone with +212", "Use NIF 999999990, call +212 123 456 789"],
     ["a Georgian phone with +995", "Use NIF 999999990, call +995 123 456 789"],
+    ["a bare-plus phone before a word", "Use NIF 999999990, call +421 000 678 123 ou"],
+    ["a bare-plus phone ending a sentence", "Use NIF 999999990, call +421 000 678 123."],
+    ["a bare-plus phone before a short number", "Use NIF 999999990, call +421 000 678 123 24h"],
+    [
+      "a bare-plus phone before another separator and a digit",
+      "Use NIF 999999990, call +421.000.678.123 5 dias",
+    ],
     ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [
       "a list comma before a longer hyphenated number",
