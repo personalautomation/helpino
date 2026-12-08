@@ -11,20 +11,9 @@
     "dev": "pnpm dev"
   },
   "regression": {
-    "local": [
-      "format",
-      "lint",
-      "typecheck",
-      "unit",
-      "build",
-      "e2e"
-    ],
-    "preview": [
-      "e2e"
-    ],
-    "prod": [
-      "e2e"
-    ]
+    "local": ["format", "lint", "typecheck", "unit", "build", "e2e"],
+    "preview": ["e2e"],
+    "prod": ["e2e"]
   },
   "environments": {
     "dev": {
@@ -48,7 +37,5 @@
   },
   "testRunner": "playwright",
   "envLink": ".env.local",
-  "buildCache": [
-    "apps/web/.next"
-  ]
+  "buildCache": ["apps/web/.next"]
 }
