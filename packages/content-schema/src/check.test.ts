@@ -499,6 +499,7 @@ describe("screenshots and examples", () => {
     ["grouped after a plus sign starting with a 3-digit code", "saldo +421 000 678", "421000678"],
     ["after a 3-digit code and one more group", "saldo +421 000 678 9", "421000678"],
     ["after a 3-digit code and two more groups", "saldo +421 000 678 912 345", "421000678"],
+    ["after a 3-digit code, a group and 4 digits", "saldo +421 000 678 912 3456", "421000678"],
     ["11 digits after a 3-digit code", "ajuste +421 000 678 91 234", "421000678"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
@@ -566,7 +567,7 @@ describe("screenshots and examples", () => {
     ["a bare-plus phone before a short number", "Use NIF 999999990, call +421 000 678 123 24h"],
     [
       "a bare-plus phone before another separator and a digit",
-      "Use NIF 999999990, call +421.000.678.123 5 dias",
+      "Use NIF 999999990, call +421 000 678 123-5 dias",
     ],
     ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [

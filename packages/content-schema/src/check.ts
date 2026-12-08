@@ -84,14 +84,15 @@ const PHONE_PREFIX = new RegExp(
 const PHONE_CODE_START = new RegExp(`^(?:${PHONE_CODES.filter((c) => c.length === 3).join("|")})`);
 /**
  * The phone's last group after a bare-plus match: the same separator and three
- * digits, not followed by another group of three with that separator (+421 000
- * 678 912 345 is a longer number). A word, a sign, a shorter number or another
- * separator after it is not the phone's (+420.245.671.234 2 vezes, +420 245
- * 671 234 24h).
+ * digits, not followed by three or more digits with that separator (+421 000
+ * 678 912 345 and +421 000 678 912 3456 are longer numbers). A word, a sign, a
+ * number of one or two digits or another separator after it is not the
+ * phone's (+420 245 671 234 24h, +420 245 671 234-5). Only a space or no-break
+ * space reaches here: NUMBER_LIKE_NIF does not match a dotted number before
+ * `.` and a digit, and scanText takes one before `-` and a digit for a code.
  */
 function lastPhoneGroup(separator: string): RegExp {
-  const sep = separator.replace(".", "\\.");
-  return new RegExp(`^${sep}\\d{3}(?!\\d|${sep}\\d{3}(?!\\d))`);
+  return new RegExp(`^${separator}\\d{3}(?!\\d|${separator}\\d{3})`);
 }
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;

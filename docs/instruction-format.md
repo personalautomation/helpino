@@ -315,8 +315,8 @@ its international prefix (`+351 217 206 700`, `(+351) …`, `"+351 …"`, `+34 �
 the country codes listed in `PHONE_CODES` of `check.ts`, so `+100 …` is no prefix, and a phone with
 a code not listed there that is refused by chance has its code added; a three-digit code counts
 only before the whole phone, three groups of three and a last one with the same separator, so
-`+421 000 678 123` passes (also before a word, a sign or a shorter number: `+421.000.678.123 5
-dias`) and `+421 000 678` or `+421 000 678 123 456` does not; of the `00` forms only `00351`,
+`+421 000 678 123` passes (also before a word, a sign or a number of one or two digits: `+421 000
+678 123 24h`) and `+421 000 678` or `+421 000 678 123 456` does not; of the `00` forms only `00351`,
 since `0034` or `001` reads as a document number) are not one. A number next to it after a space is
 a separate number (`Passo 2 123 456 789`), so a longer number grouped with spaces is refused when a
 valid NIF sits in it, even after a prefix (`+351 100 123 456 789`); a phone number refused by
