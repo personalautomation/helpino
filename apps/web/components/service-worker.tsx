@@ -42,10 +42,10 @@ export function ServiceWorker() {
       // The first time, the worker is still installing: wait for it once.
       .then(() => navigator.serviceWorker.ready)
       .then(post)
-      .catch(() => {
-        // Without it the app works as a plain website. A failed update of a worker already
-        // active leaves that worker, which later showings still tell.
-      });
+      // A failed update (no network for a new build's script) leaves the worker already
+      // active, if any, and it is told as on any showing. With none the app works as a
+      // plain website.
+      .catch(note);
     window.addEventListener("pageshow", note);
     document.addEventListener("visibilitychange", note);
     return () => {
