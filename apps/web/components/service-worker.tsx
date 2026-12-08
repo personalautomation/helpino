@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { isLocale, LOCALE_COOKIE, LOCALES } from "@/i18n/locales";
+import { LOCALE_COOKIE, LOCALES, negotiateLocale, type Locale } from "@/i18n/locales";
 
 /**
  * The worker's address carries the build and the locales: a new build is a new
@@ -13,15 +13,19 @@ const SCRIPT_URL = `/sw.js?${new URLSearchParams({
   locales: LOCALES.join(","),
 })}`;
 
-/** The language chosen in the switcher (its cookie), which `/` opens in online. */
-function chosenLocale(): string | undefined {
-  const value = new RegExp(`(?:^|; )${LOCALE_COOKIE}=([^;]*)`).exec(document.cookie)?.[1];
-  return value && isLocale(value) ? value : undefined;
+/**
+ * The locale `/` opens in online, negotiated as the proxy does it (proxy.ts): the one
+ * chosen in the switcher (its cookie), else the first of the browser's languages we have.
+ */
+function startLocale(): Locale {
+  const chosen = new RegExp(`(?:^|; )${LOCALE_COOKIE}=([^;]*)`).exec(document.cookie)?.[1];
+  return negotiateLocale(navigator.languages.join(","), chosen);
 }
 
 /**
  * Registers `/sw.js`, which keeps opened pages for use without a network, and
- * tells it the chosen language, so with no network `/` opens in the same one.
+ * tells it, on every load, the locale `/` opens in online, so with no network `/`
+ * opens in the same one, also once the cookie is gone or the browser's language changed.
  */
 export function ServiceWorker() {
   useEffect(() => {
@@ -30,8 +34,7 @@ export function ServiceWorker() {
       .register(SCRIPT_URL, { scope: "/" })
       .then(() => navigator.serviceWorker.ready)
       .then((registration) => {
-        const locale = chosenLocale();
-        if (locale) registration.active?.postMessage({ chosenLocale: locale });
+        registration.active?.postMessage({ startLocale: startLocale() });
       })
       .catch(() => {
         // Without it the app works as a plain website.

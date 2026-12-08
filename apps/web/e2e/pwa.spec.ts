@@ -58,25 +58,32 @@ test("a guide page opened once opens again with no network", async ({ page, cont
   await context.setOffline(false);
 });
 
-test("with no network the app's start page opens in the language last used", async ({
-  page,
-  context,
-}) => {
-  // `/` (the manifest's start_url) is never kept: online it redirects per visitor.
-  await openUnderWorker(page, `/ru${FULL_STEP}`);
-  await context.setOffline(true);
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/ru$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Нет подключения к интернету");
+test.describe("in a browser set to Russian", () => {
+  test.use({ locale: "ru-RU" });
 
-  // Once the landing page itself was opened, `/` brings it back.
-  await context.setOffline(false);
-  await page.goto("/ru");
-  await context.setOffline(true);
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/ru$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGANS.ru);
-  await context.setOffline(false);
+  test("with no network the start page opens in the browser's language, as online", async ({
+    page,
+    context,
+  }) => {
+    // No language chosen; an English link opened online. Online `/` opens Russian.
+    // `/` (the manifest's start_url) is never kept: online it redirects per visitor.
+    await openUnderWorker(page, `/en${FULL_STEP}`);
+    await context.setOffline(true);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/ru$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Нет подключения к интернету");
+
+    // Once the landing page itself was opened, `/` brings it back.
+    await context.setOffline(false);
+    await page.goto("/ru");
+    await page.goto(`/en${FULL_STEP}`);
+    await page.waitForLoadState("networkidle");
+    await context.setOffline(true);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/ru$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGANS.ru);
+    await context.setOffline(false);
+  });
 });
 
 test("with no network the start page opens in the chosen language, as online", async ({
@@ -95,6 +102,25 @@ test("with no network the start page opens in the chosen language, as online", a
   await context.setOffline(true);
   await page.goto("/");
   await expect(page).toHaveURL(/\/ru$/);
+  await context.setOffline(false);
+});
+
+test("once the chosen language is forgotten, the start page with no network forgets it too", async ({
+  page,
+  context,
+}) => {
+  await page.goto(`/en${FULL_STEP}`);
+  await page.locator(".switcher summary").click();
+  await page.getByRole("link", { name: "Русский" }).click();
+  await openUnderWorker(page, `/ru${FULL_STEP}`);
+
+  // The cookie expires or is cleared: online `/` follows the browser's language again.
+  await context.clearCookies();
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/en$/);
   await context.setOffline(false);
 });
 
@@ -137,7 +163,9 @@ test("a new build replaces the offline pages and keeps the opened ones", async (
   await context.setOffline(false);
 });
 
-test("the kept pages are bounded, and the language survives the trimming", async ({ page }) => {
+test("the kept pages are bounded, and the start language survives the trimming", async ({
+  page,
+}) => {
   await openUnderWorker(page, `/en${FULL_STEP}`);
   // MAX_PAGES in public/sw.js.
   const cap = 200;
@@ -153,7 +181,7 @@ test("the kept pages are bounded, and the language survives the trimming", async
     });
   await expect.poll(async () => (await kept()).length).toBeLessThanOrEqual(cap + 1);
   const paths = await kept();
-  expect(paths).toContain("/__sw/locale");
+  expect(paths).toContain("/__sw/start");
   expect(paths).toContain(`/en${FULL_STEP}`);
   expect(paths).not.toContain("/filler/0");
 });
