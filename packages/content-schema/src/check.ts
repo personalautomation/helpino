@@ -35,11 +35,12 @@ const NUMBER_LIKE_NIF =
 const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d)/;
 const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
 /**
- * The international prefix of a country whose phone numbers are written 3-3-3
- * (Portugal, Spain), as a word of its own before a grouped number: after the
- * line's start or any sign but a letter or digit (a space, `(`, a quote, `tel:`).
+ * An international prefix before a grouped number: `+` and a country code of
+ * one to three digits (+351, +34, +420), or 00351 (00 and another code reads
+ * as a document number: 0034, 001), as a word of its own: after the line's
+ * start or any sign but a letter or digit (a space, `(`, a quote, `tel:`).
  */
-const PHONE_PREFIX = /(?:^|[^\w+])(?:\+|00)(?:351|34)\)?[ \u00A0.-]?$/;
+const PHONE_PREFIX = /(?:^|[^\w+])(?:\+\d{1,3}|00351)\)?[ \u00A0.-]?$/;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -845,9 +846,11 @@ class CountryChecker {
         // does not hide it; a digit run that is part of a longer or decimal
         // number is not one. Grouped, it counts only with a valid check
         // digit, since phone numbers are written the same way (300 502 502).
-        // Matches overlap; one taken as an example, a phone or a code (or
-        // refused) ends where the next number may start: a window inside it
-        // would read a number that is not there (999 999 990 101 → 999990101).
+        // Matches overlap; one taken as an example (or refused) ends where
+        // the next number may start: a window inside it would read a number
+        // that is not there (999 999 990 101 → 999990101). A window inside a
+        // phone or code is still read, so a longer number that only starts
+        // like one does not hide a NIF (+351 100 245 678 901).
         let skipUntil = 0;
         for (const match of line.matchAll(NUMBER_LIKE_NIF)) {
           if (match.index < skipUntil) continue;
@@ -873,11 +876,8 @@ class CountryChecker {
             const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
             const phone =
               PHONE_PREFIX.test(before) ||
-              (/(?:^|[^\w+])\+$/.test(before) && /^(?:351|34)/.test(raw));
-            if (code || phone) {
-              skipUntil = end;
-              continue;
-            }
+              (/(?:^|[^\w+])\+$/.test(before) && raw.startsWith("351"));
+            if (code || phone) continue;
           }
           let number = raw.replace(/\D/g, "");
           if (this.examples.has(number)) {
@@ -896,7 +896,7 @@ class CountryChecker {
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           skipUntil = end;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its +351 prefix)" : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its international prefix, such as +351)" : ""}`,
             { file: file.path, line: index + 1 },
           );
         }

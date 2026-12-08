@@ -488,7 +488,11 @@ describe("screenshots and examples", () => {
     ],
     ["grouped after a code starting with 00", "Formulário 001 123 456 789", "123456789"],
     ["grouped after a word ending in 00 and digits", "Ref. A0012 123 456 789", "123456789"],
-    ["grouped after another country's prefix", "Ligue +44 123 456 789", "123456789"],
+    ["grouped after a phone prefix and a 3-digit group", "Ligue +351 100 123 456 789", "123456789"],
+    ["grouped after a code and a 3-digit group", "ref 2025-100 123 456 789", "123456789"],
+    ["grouped after a document number 0034", "Fatura FT 2025/0034 123 456 789", "123456789"],
+    ["grouped after a lot number 0034", "Lote 0034 123 456 789", "123456789"],
+    ["grouped with a plus sign starting with 34", "saldo +345 678 907", "345678907"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
@@ -539,6 +543,9 @@ describe("screenshots and examples", () => {
     ["a phone with [+351", "Use NIF 999999990, call [+351 217 206 700]"],
     ["a quoted phone starting with 351", 'Use NIF 999999990, call "+351 217 207 000"'],
     ["a Spanish phone with +34", "Use NIF 999999990, call +34 912 345 675"],
+    ["a UK phone with +44", "Use NIF 999999990, call +44 123 456 789"],
+    ["a Polish phone with +48", "Use NIF 999999990, call +48 123 456 789"],
+    ["a Czech phone with +420", "Use NIF 999999990, call +420 123 456 789"],
     ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [
       "a list comma before a longer hyphenated number",

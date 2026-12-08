@@ -311,10 +311,11 @@ another (`245678901,123456789`); or in groups of three (`123 456 789`, separated
 spaces, full stops or hyphens) when its check digit is valid, since phone numbers are written the
 same way (`300 502 502`). Digits that are part of a decimal (`0,123456789`), of a longer code
 joined by full stops or hyphens (`PT-2025-123-456-789`, `217 206 700-1`) or of a phone number with
-the international prefix of Portugal or Spain, whose numbers are also written 3-3-3 (`+351 217 206 700`, `00351 …`, `(+351) …`, `"+351 …"`, `+34 …`) are not one. A number next to
-it after a space is a separate number (`Passo 2 123 456 789`), so a longer number grouped with
-spaces is refused when a valid NIF sits in it; a phone number refused by chance is written with its
-`+351` prefix.
+its international prefix (`+351 217 206 700`, `(+351) …`, `"+351 …"`, `+34 …`, `+420 …`; of the
+`00` forms only `00351`, since `0034` or `001` reads as a document number) are not one. A number
+next to it after a space is a separate number (`Passo 2 123 456 789`), so a longer number grouped
+with spaces is refused when a valid NIF sits in it, even after a prefix (`+351 100 123 456 789`); a
+phone number refused by chance is written with its international prefix, such as `+351`.
 
 ```yaml
 # glossary/ru.yaml
