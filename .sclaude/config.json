@@ -25,7 +25,8 @@
     },
     "prod": {
       "env": ".env.prod",
-      "protected": true
+      "protected": true,
+      "siteUrl": "https://helpino-pt.vercel.app"
     }
   },
   "deps": {
