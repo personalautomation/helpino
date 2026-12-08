@@ -58,6 +58,20 @@ test("the switcher opens the same page in the chosen locale, and / remembers it"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(SLOGANS["pt-BR"]);
 });
 
+test("a language opened in a new tab by a middle click is remembered too", async ({
+  page,
+  context,
+}) => {
+  await page.goto(`/en${FULL_STEP}`);
+  await page.locator(".switcher summary").click();
+  const opened = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Русский" }).click({ button: "middle" });
+  await (await opened).close();
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/ru$/);
+});
+
 test.describe("an unknown address shows a page-not-found page", () => {
   for (const path of [
     "/xx",
