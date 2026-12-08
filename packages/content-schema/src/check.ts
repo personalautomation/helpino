@@ -76,9 +76,9 @@ const PHONE_PREFIX = new RegExp(
   `(?:^|[^\\w+])(?:\\+(?:${PHONE_CODES.join("|")})|00351)\\)?[ \\u00A0.-]?$`,
 );
 /**
- * A grouped match right after a bare `+` that starts with a 3-digit code and
- * goes on with one more group of three, the phone's last: +420 245 671 234
- * (scanText checks the rest).
+ * A grouped match right after a bare `+` that starts with a 3-digit code: in
+ * scanText it is a phone only when it is three groups of three and one more
+ * group of three, the phone's last, ends the number: +420 245 671 234.
  */
 const PHONE_CODE_START = new RegExp(`^(?:${PHONE_CODES.filter((c) => c.length === 3).join("|")})`);
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
@@ -918,8 +918,9 @@ class CountryChecker {
               PHONE_PREFIX.test(before) ||
               (/(?:^|[^\w+])\+$/.test(before) &&
                 PHONE_CODE_START.test(raw) &&
+                raw.replace(/\D/g, "").length === 9 &&
                 after.startsWith(separator) &&
-                /^\d{3}(?!\d)/.test(after.slice(separator.length)));
+                /^\d{3}(?!\d|[ \u00A0.-]\d)/.test(after.slice(separator.length)));
             if (code || phone) continue;
           }
           let number = raw.replace(/\D/g, "");

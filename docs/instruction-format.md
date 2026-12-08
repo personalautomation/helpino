@@ -313,11 +313,13 @@ same way (`300 502 502`). Digits that are part of a decimal (`0,123456789`), of 
 joined by full stops or hyphens (`PT-2025-123-456-789`, `217 206 700-1`) or of a phone number with
 its international prefix (`+351 217 206 700`, `(+351) …`, `"+351 …"`, `+34 …`, `+420 …`: only
 the country codes listed in `PHONE_CODES` of `check.ts`, so `+100 …` is no prefix, and a phone with
-a code not listed there that is refused by chance has its code added; of the `00` forms only `00351`, since `0034` or `001`
-reads as a document number) are not one. A number
-next to it after a space is a separate number (`Passo 2 123 456 789`), so a longer number grouped
-with spaces is refused when a valid NIF sits in it, even after a prefix (`+351 100 123 456 789`); a
-phone number refused by chance is written with its international prefix, such as `+351`.
+a code not listed there that is refused by chance has its code added; a three-digit code counts
+only before the whole phone, three groups of three with the same separator, so `+421 000 678 123`
+passes and `+421 000 678` or `+421 000 678 123 456` does not; of the `00` forms only `00351`,
+since `0034` or `001` reads as a document number) are not one. A number next to it after a space is
+a separate number (`Passo 2 123 456 789`), so a longer number grouped with spaces is refused when a
+valid NIF sits in it, even after a prefix (`+351 100 123 456 789`); a phone number refused by
+chance is written with its international prefix, such as `+351`.
 
 ```yaml
 # glossary/ru.yaml
