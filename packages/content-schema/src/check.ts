@@ -35,11 +35,13 @@ const NUMBER_LIKE_NIF =
 const NIF_AFTER_COMMA = /^,\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?(?!\d|[.-]\d)/;
 const NIF_BEFORE_COMMA = /(?<!\d|\d[.-])\d{3}([ \u00A0.-]?)\d{3}\1\d{3}(?:\1\d{2})?,$/;
 /**
- * Country codes of the places whose phone numbers have nine digits and are
- * written in groups of three (+351 217 206 700, +34 912 345 678, +48 …):
- * Portugal and its neighbours, the countries most of its residents come from,
- * and the Portuguese-speaking ones. A `+` with any other digits is not taken
- * for a phone (saldo +100 245 678 901).
+ * Country codes taken for a phone prefix before a grouped number (+351 217 206
+ * 700, +34 912 345 678, +48 …): Portugal and its neighbours, the countries
+ * most of its residents come from, and the Portuguese-speaking ones. Not every
+ * one writes its phones in three groups of three (+44 has ten digits), so a
+ * real NIF after one of them passes; a `+` with any other digits is not taken
+ * for a phone (saldo +100 245 678 901). A phone with a code not listed here
+ * that is refused by chance has its code added.
  */
 const PHONE_CODES = [
   "351",
@@ -51,6 +53,7 @@ const PHONE_CODES = [
   "41",
   "44",
   "48",
+  "212",
   "244",
   "245",
   "258",
@@ -61,6 +64,7 @@ const PHONE_CODES = [
   "385",
   "420",
   "421",
+  "995",
 ];
 /**
  * An international prefix before a grouped number: `+` and one of PHONE_CODES,
@@ -71,7 +75,11 @@ const PHONE_CODES = [
 const PHONE_PREFIX = new RegExp(
   `(?:^|[^\\w+])(?:\\+(?:${PHONE_CODES.join("|")})|00351)\\)?[ \\u00A0.-]?$`,
 );
-/** A grouped match right after a bare `+` that starts with a 3-digit code: +420 245 671 234. */
+/**
+ * A grouped match right after a bare `+` that starts with a 3-digit code and
+ * goes on with one more group of three, the phone's last: +420 245 671 234
+ * (scanText checks the rest).
+ */
 const PHONE_CODE_START = new RegExp(`^(?:${PHONE_CODES.filter((c) => c.length === 3).join("|")})`);
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
@@ -908,7 +916,10 @@ class CountryChecker {
             const code = /\d[.-]$/.test(before) || /^[.-]\d/.test(after);
             const phone =
               PHONE_PREFIX.test(before) ||
-              (/(?:^|[^\w+])\+$/.test(before) && PHONE_CODE_START.test(raw));
+              (/(?:^|[^\w+])\+$/.test(before) &&
+                PHONE_CODE_START.test(raw) &&
+                after.startsWith(separator) &&
+                /^\d{3}(?!\d)/.test(after.slice(separator.length)));
             if (code || phone) continue;
           }
           let number = raw.replace(/\D/g, "");
@@ -928,7 +939,7 @@ class CountryChecker {
           if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
           skipUntil = end;
           this.findings.error(
-            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its international prefix, such as +351)" : ""}`,
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml${grouped && number.length === 9 ? " (a phone number? write it with its international prefix, such as +351; a country code not taken yet goes into PHONE_CODES in check.ts)" : ""}`,
             { file: file.path, line: index + 1 },
           );
         }

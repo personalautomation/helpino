@@ -496,6 +496,8 @@ describe("screenshots and examples", () => {
     ["grouped after a plus sign and a number", "saldo +100 123 456 789", "123456789"],
     ["grouped after a plus sign and one digit", "aumento +5 123 456 789", "123456789"],
     ["grouped after a plus sign and no country code", "(+12) 123 456 789", "123456789"],
+    ["grouped after a plus sign starting with a 3-digit code", "saldo +421 000 678", "421000678"],
+    ["after a 3-digit code and one more group", "saldo +421 000 678 9", "421000678"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
@@ -555,6 +557,7 @@ describe("screenshots and examples", () => {
       "Use NIF 999999990, call +352 000 678 123",
     ],
     ["an Angolan phone whose code starts a valid NIF", "Use NIF 999999990, call +244 000 670 123"],
+    ["a Moroccan phone with +212", "Use NIF 999999990, call +212 123 456 789"],
     ["a 3-digit number after a grouped fake NIF", "Use NIF 999 999 990 101 vezes"],
     [
       "a list comma before a longer hyphenated number",
