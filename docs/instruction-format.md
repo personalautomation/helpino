@@ -317,12 +317,12 @@ a code not listed there that is refused by chance has its code added; right afte
 only `351` followed by the phone's last group, with the same separator throughout, is read as a
 phone, so after another three-digit code (`+421 000 678 123`, also with hyphens) a valid NIF made
 of the code and the digits after it is refused, and the phone is grouped otherwise,
-`+420 24 567 12 34`; before a longer run (`+351 234 500 912 345`) such a NIF is refused too:
-write the phone alone; a run joined by full stops, `+421.000.678.123`, is read as a code and not
-checked; of the `00` forms only `00351`,
-since `0034` or `001` reads as a document number) are not one. A number next to it after a space is
-a separate number (`Passo 2 123 456 789`), so a longer number grouped with spaces is refused when a
-valid NIF sits in it, even after a prefix (`+351 100 123 456 789`); a phone number refused by
+`+420 24 567 12 34`; before a longer run (`+351 234 500 912 345`) such a NIF is refused too, so
+no longer group follows the phone's nine digits; a run joined by full stops, `+421.000.678.123`,
+is read as a code and not checked; of the `00` forms only `00351`, since `0034` or `001` reads as
+a document number) are not one. A number next to it after a space is a separate number
+(`Passo 2 123 456 789`), so a longer number grouped with spaces is refused when a valid NIF sits in
+it, even after a prefix (`+351 100 123 456 789`); a phone number refused by
 chance is written with its international prefix, such as `+351`.
 
 ```yaml
