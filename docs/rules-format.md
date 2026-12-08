@@ -135,7 +135,8 @@ alerts:
 Alert and task texts live in `strings/<lang>.yaml` next to the rule, like instructions.
 
 What `content:check` enforces (M1; JsonLogic expressions stay opaque until the engine, M2): the
-rule schema; `id` starting with the country; `tax_year` matching the folder; every
+rule schema; `id` starting with the country and used once per tax year (the same `id` in another
+year's folder is that year's version); `tax_year` matching the folder; every
 `params[*].source` declared in the rule's own `sources`; `on_event` naming an existing event and
 only its fields; `schedules[*].task` and `alerts[*].creates_task` naming existing tasks.
 `*.test.yaml` files belong to the engine and are skipped.

@@ -253,7 +253,7 @@ steps:
 English must hold the text of every step (`title`, plus `checkpoint` and `ui_label` where the step
 needs them), before-you-start item, action and branch, and nothing else: an unknown key is an
 error. In step texts, `{ui_label}` is the only argument, and only on steps with `ui_label_pt`;
-outside the step texts no argument is defined.
+outside the step texts — in task, glossary and event strings alike — no argument is defined.
 
 ```yaml
 # strings/ru.yaml
@@ -280,7 +280,8 @@ task:
   keys per locale for that fallback.
 - The English file has no `_meta` or `_hashes`; a translation must have `_meta`. Translation file
   names are pilot locales listed in the country's `locales`, and a translated text uses only the
-  arguments of its English text.
+  arguments of its English text (stale and orphan keys, which the app does not show, are only
+  warned about).
 - Placeholders use ICU MessageFormat (`{ui_label}`, plurals, dates) — rendered by `next-intl`.
 - Official terms are never translated inline; they are referenced from the glossary.
 
@@ -304,8 +305,9 @@ terms:
 
 Every term has an English explanation in `glossary/en.yaml`. `example` values are the only 9- or
 11-digit numbers allowed anywhere in content: `content:check` refuses anything that looks like a
-real NIF or NISS, written together or in groups of three (`245 678 901`), and also when a full stop
-or comma follows it.
+real NIF or NISS: written together, and also when a full stop or comma follows it; or in groups of
+three (`123 456 789`, separated by spaces, no-break spaces, full stops or hyphens) when its check
+digit is valid, since phone numbers are written the same way (`300 502 502`).
 
 ```yaml
 # glossary/ru.yaml
@@ -320,7 +322,7 @@ nif: Налоговый номер (Número de Identificação Fiscal).
 `pnpm content:build` validates first and refuses broken content, then writes one JSON bundle per
 country, `build/content/<country>.json` (not committed): `schema_version`, `country`, `glossary`
 (sources, terms, explanations per locale), `events`, `tasks` (task, instruction, strings per locale,
-translation state per locale) and `rules`. Media paths are relative to `content/`; keys are sorted
+translation state per locale) and `rules` (by tax year, then id). Media paths are relative to `content/`; keys are sorted
 and there are no timestamps, so the same content gives the same bytes.
 
 From the bundle the app builds:

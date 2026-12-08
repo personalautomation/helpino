@@ -21,8 +21,12 @@ import {
   type TaskFile,
 } from "./types.ts";
 
-/** A number shaped like a NIF (9 digits) or a NISS (11), see scanText. */
-const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d[.,])(\d{3} ?\d{3} ?\d{3}(?: ?\d{2})?)(?![.,]?\d)/g;
+/**
+ * A number shaped like a NIF (9 digits) or a NISS (11), written together or in
+ * groups of three with one kind of separator (space, no-break space, full stop
+ * or hyphen), see scanText. Group 2 is the separator.
+ */
+const NUMBER_LIKE_NIF = /(?<!\d)(?<!\d\.)(\d{3}([ \u00A0.-]?)\d{3}\2\d{3}(?:\2\d{2})?)(?!\d|\.\d)/g;
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
@@ -32,6 +36,8 @@ interface KeySpec {
   optional: Set<string>;
   /** Keys under these prefixes belong to a file that broke its schema: not reported as unknown. */
   unchecked?: string[];
+  /** Keys whose ICU arguments the caller checks itself; every other key may have none. */
+  ownArguments?: (key: string) => boolean;
 }
 
 export interface Summary {
@@ -297,8 +303,10 @@ class CountryChecker {
 
     const instruction = task.instruction?.valid ? task.instruction.file : undefined;
     if (!instruction) return;
+    // The event a variant's `when` reads: null when the task has no trigger,
+    // undefined when the trigger's event is unknown or broken (reported above).
     const trigger = data.trigger ? this.country.events.get(data.trigger.event) : undefined;
-    const event = trigger?.valid ? trigger.file.data : undefined;
+    const event = !data.trigger ? null : trigger?.valid ? trigger.file.data : undefined;
     this.checkInstruction(task, id, instruction, actions, sources, event);
     const english = task.strings.get(SOURCE_LOCALE);
     if (english?.valid) this.checkTaskStrings(task, id, taskFile, instruction, english.file);
@@ -318,9 +326,20 @@ class CountryChecker {
     this.checkEventVars(file, ["trigger", "when"], data.trigger.when, event.file.data);
   }
 
-  private checkEventVars(file: YamlFile, path: DataPath, logic: unknown, event: EventFile): void {
+  /** `event` null: nothing gives the logic an event, so any `event.*` it reads is undefined. */
+  private checkEventVars(
+    file: YamlFile,
+    path: DataPath,
+    logic: unknown,
+    event: EventFile | null,
+  ): void {
     for (const field of eventVariables(logic)) {
-      if (!(field in event.fields)) {
+      if (event === null) {
+        this.findings.error(
+          `event.${field} is read, but the task has no trigger event to read it from`,
+          at(file, path),
+        );
+      } else if (!(field in event.fields)) {
         this.findings.error(`event.${field} is not a field of event "${event.id}"`, at(file, path));
       }
     }
@@ -332,7 +351,7 @@ class CountryChecker {
     file: YamlFile<InstructionFile>,
     actions: Set<string>,
     sources: Set<string>,
-    event: EventFile | undefined,
+    event: EventFile | null | undefined,
   ): void {
     const { country, findings } = this;
     const data = file.data;
@@ -365,8 +384,8 @@ class CountryChecker {
       this.uniqueIds(file, [...path, "branches"], step.branches ?? [], "branch");
       this.uniqueIds(file, [...path, "variants"], step.variants ?? [], "variant");
       // A variant reads the same event as the task's trigger: a field it
-      // does not have makes the variant never match.
-      if (event) {
+      // does not have, or no trigger at all, makes the variant never match.
+      if (event !== undefined) {
         step.variants?.forEach((variant, v) => {
           this.checkEventVars(file, [...path, "variants", v, "when"], variant.when, event);
         });
@@ -563,7 +582,11 @@ class CountryChecker {
       }
     });
 
-    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, { required, optional });
+    this.checkEnglishAndTranslations(task.strings, `${task.dir}/strings`, {
+      required,
+      optional,
+      ownArguments: (key) => key.startsWith("steps."),
+    });
 
     // A variant must change something; ICU arguments must exist for their step.
     const flat = flattenStrings(english.data);
@@ -590,34 +613,29 @@ class CountryChecker {
         }
       }
     });
-    // Outside a step's own texts nothing defines an argument.
-    for (const [key, text] of flat) {
-      if (key.startsWith("steps.")) continue;
-      for (const argument of icuArguments(text)) {
-        this.findings.error(
-          `task ${taskId}: {${argument}} in ${key} is not defined outside a step's texts`,
-          at(english, key.split(".")),
-        );
-      }
-    }
   }
 
   // --- rules --------------------------------------------------------------
 
   private checkRules(): void {
     const { country, findings } = this;
-    // The bundle keys rules by id, so a second file with the same id would
-    // silently replace the first.
+    // The bundle keys rules by tax year and id, so a second file with the
+    // same id in the same year would silently replace the first. The same id
+    // in another year is that rule's version for that year.
     const seen = new Map<string, string>();
     for (const rule of country.rules) {
       if (!rule.valid) continue;
       const { file } = rule;
       const data = file.data;
-      const first = seen.get(data.id);
+      const key = `${data.tax_year}/${data.id}`;
+      const first = seen.get(key);
       if (first !== undefined) {
-        findings.error(`rule id "${data.id}" is already used by ${first}`, at(file, ["id"]));
+        findings.error(
+          `rule id "${data.id}" is already used for tax year ${data.tax_year} by ${first}`,
+          at(file, ["id"]),
+        );
       } else {
-        seen.set(data.id, file.path);
+        seen.set(key, file.path);
       }
       const year = /\/rules\/(\d{4})\//.exec(file.path)?.[1];
       if (data.country !== country.id) {
@@ -709,6 +727,17 @@ class CountryChecker {
         );
       }
     }
+    // Arguments: the app fills in only those a key's text is given (a step's
+    // {ui_label}); any other it shows as written.
+    for (const [key, text] of flat) {
+      if (spec.ownArguments?.(key)) continue;
+      for (const argument of icuArguments(text)) {
+        findings.error(
+          `{${argument}} in ${key} is not defined: only a step's texts take arguments`,
+          at(file, key.split(".")),
+        );
+      }
+    }
     for (const [locale, translation] of strings) {
       if (locale === SOURCE_LOCALE) continue;
       const tfile = translation.file;
@@ -730,11 +759,14 @@ class CountryChecker {
       if (!("_meta" in tfile.data)) {
         findings.error("a translation needs _meta (source, status, reviewed_by)", at(tfile));
       }
+      const state = classifyTranslation(file.data, tfile.data);
       // A translation may only use the arguments its English text uses: the
-      // app fills in those, and shows any other as written.
-      const source = flattenStrings(file.data);
+      // app fills in those, and shows any other as written. Stale and orphan
+      // keys are not shown (English is), so they are only warned about below.
+      const unshown = new Set([...state.stale, ...state.orphan]);
       for (const [key, text] of flattenStrings(tfile.data)) {
-        const allowed = new Set(icuArguments(source.get(key) ?? ""));
+        if (unshown.has(key)) continue;
+        const allowed = new Set(icuArguments(flat.get(key) ?? ""));
         for (const argument of icuArguments(text)) {
           if (!allowed.has(argument)) {
             findings.error(
@@ -744,7 +776,6 @@ class CountryChecker {
           }
         }
       }
-      const state = classifyTranslation(file.data, tfile.data);
       for (const key of state.stale) {
         findings.warning(
           `${locale}: ${key} is stale (its English text changed since it was translated)`,
@@ -792,15 +823,21 @@ class CountryChecker {
         // 9 or 11 digits, written together or in groups of three (NIF
         // 123 456 789, NISS 123 456 789 01). Sentence punctuation after it
         // does not hide it; a digit run that is part of a longer or decimal
-        // number is not one.
+        // number is not one. Grouped, it counts only with a valid check
+        // digit, since phone numbers are written the same way (300 502 502).
         for (const match of line.matchAll(NUMBER_LIKE_NIF)) {
-          const number = (match[1] ?? "").replaceAll(" ", "");
-          if (!this.examples.has(number)) {
-            this.findings.error(
-              `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml`,
-              { file: file.path, line: index + 1 },
-            );
+          const grouped = (match[2] ?? "") !== "";
+          let number = (match[1] ?? "").replace(/\D/g, "");
+          // "NIF 999 999 990 15 days": an invalid NISS is a NIF and a number.
+          if (grouped && number.length === 11 && !this.examples.has(number) && !isNiss(number)) {
+            number = number.slice(0, 9);
           }
+          if (this.examples.has(number)) continue;
+          if (grouped && !(number.length === 9 ? isNif(number) : isNiss(number))) continue;
+          this.findings.error(
+            `${number} looks like a NIF or NISS but is not a fake example from glossary/terms.yaml`,
+            { file: file.path, line: index + 1 },
+          );
         }
       });
     }
@@ -835,6 +872,20 @@ class CountryChecker {
     ];
     for (const entry of loaded) if (entry) yield entry.file;
   }
+}
+
+/** Whether a 9-digit number carries a valid NIF check digit (mod 11). */
+export function isNif(digits: string): boolean {
+  const sum = [...digits.slice(0, 8)].reduce((total, d, i) => total + Number(d) * (9 - i), 0);
+  const rest = sum % 11;
+  return (rest < 2 ? 0 : 11 - rest) === Number(digits[8]);
+}
+
+/** Whether an 11-digit number carries a valid NISS check digit. */
+export function isNiss(digits: string): boolean {
+  const weights = [29, 23, 19, 17, 13, 11, 7, 5, 3, 2];
+  const sum = weights.reduce((total, w, i) => total + Number(digits[i]) * w, 0);
+  return 9 - (sum % 10) === Number(digits[10]);
 }
 
 /** Field names read through `{"var": "event.<field>"}` anywhere in a JsonLogic expression. */

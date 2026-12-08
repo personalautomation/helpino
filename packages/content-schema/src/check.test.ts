@@ -281,7 +281,17 @@ describe("references must resolve (AC4)", () => {
 });
 
 describe("what the bundle would lose or ship wrongly", () => {
-  it("two rule files with the same id", () => {
+  it("two rule files with the same id in one tax year", () => {
+    const root = fixtureCopy();
+    const rules = join(root, "content/zz/rules/2026");
+    copyFileSync(join(rules, "ss-independent.yaml"), join(rules, "ss-independent-copy.yaml"));
+    expectOneError(
+      checkContent(root),
+      'rule id "zz.ss-independent" is already used for tax year 2026 by',
+    );
+  });
+
+  it("the same rule id in another tax year is that year's version", () => {
     const root = fixtureCopy();
     const rules = join(root, "content/zz/rules");
     mkdirSync(join(rules, "2025"));
@@ -290,7 +300,7 @@ describe("what the bundle would lose or ship wrongly", () => {
       join(rules, "2025/ss-independent.yaml"),
       text.replace("tax_year: 2026", "tax_year: 2025"),
     );
-    expectOneError(checkContent(root), 'rule id "zz.ss-independent" is already used by');
+    expect(errorsOf(checkContent(root))).toEqual([]);
   });
 
   it("a variant reading an event field that does not exist", () => {
@@ -304,6 +314,18 @@ describe("what the bundle would lose or ship wrongly", () => {
       "instruction.yaml:",
       'event.has_invoce is not a field of event "payment_received"',
     );
+  });
+
+  it("a variant reading the event of a task without a trigger", () => {
+    const result = checkWith(
+      { file: `${TASK}/task.yaml`, from: /trigger:\n(?: {2}.*\n)+/, to: "" },
+      {
+        file: `${TASK}/instruction.yaml`,
+        from: '{ "var": "profile.short" }',
+        to: '{ "var": "event.has_invoice" }',
+      },
+    );
+    expectOneError(result, "instruction.yaml:", "event.has_invoice is read, but the task has no");
   });
 
   it("a variant reading a field the event has", () => {
@@ -322,6 +344,34 @@ describe("what the bundle would lose or ship wrongly", () => {
       to: "RU Tap {ui_lable}.",
     });
     expectOneError(result, "ru.yaml:", "ru: {ui_lable} in steps.");
+  });
+
+  it("a stale translation keeping an argument its new English text dropped is only a warning", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "body: Tap {ui_label}.",
+      to: "body: Tap the button.",
+    });
+    expect(errorsOf(result)).toEqual([]);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining("ru: steps.open-portal.body is stale"),
+    );
+  });
+
+  it("an argument in glossary or event strings", () => {
+    expectOneError(
+      checkWith({ file: "content/zz/glossary/en.yaml", from: "Your tax", to: "Your {term} tax" }),
+      "glossary/en.yaml:",
+      "{term} in nif is not defined: only a step's texts take arguments",
+    );
+    expectOneError(
+      checkWith({
+        file: "content/zz/events/strings/en.yaml",
+        from: "How much?",
+        to: "How much, {n}?",
+      }),
+      "{n} in payment_received.fields.amount.question is not defined",
+    );
   });
 
   it("a translation into a locale the country does not list", () => {
@@ -378,11 +428,34 @@ describe("screenshots and examples", () => {
   it.each([
     ["at the end of a sentence", "Use NIF 245678901.", "245678901"],
     ["before a comma", "Use NIF 245678901, then", "245678901"],
-    ["in groups of three", "Use NIF 245 678 901", "245678901"],
-    ["as a spaced NISS", "Use NIF 123 456 789 01", "12345678901"],
+    ["in groups of three", "Use NIF 123 456 789", "123456789"],
+    ["grouped with no-break spaces", "Use NIF 123\u00A0456\u00A0789", "123456789"],
+    ["grouped with full stops", "Use NIF 123.456.789", "123456789"],
+    ["grouped with hyphens", "Use NIF 123-456-789", "123456789"],
+    ["as a spaced NISS", "Use NISS 123 456 789 02", "12345678902"],
+    ["first in a comma-joined list", "NIFs 245678901,999999990", "245678901"],
+    ["second in a comma-joined list", "NIFs 999999990,245678901", "245678901"],
   ])("a real-looking number %s", (_, to, number) => {
     const result = checkWith({ file: `${TASK}/strings/en.yaml`, from: "Use NIF 999999990", to });
     expectOneError(result, "en.yaml:", `${number} looks like a NIF`);
+  });
+
+  it("a grouped number without a valid check digit is no NIF (a phone number)", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use NIF 999999990, or call 300 502 502 or 217 206 707, or 1 234 567 890",
+    });
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it("a grouped NIF followed by a separate number is read as the NIF", () => {
+    const result = checkWith({
+      file: `${TASK}/strings/en.yaml`,
+      from: "Use NIF 999999990",
+      to: "Use the fake NIF 999 999 990 15 days before",
+    });
+    expect(errorsOf(result)).toEqual([]);
   });
 
   it("a decimal or a longer number is no NIF", () => {
