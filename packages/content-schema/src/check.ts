@@ -911,8 +911,8 @@ class CountryChecker {
           // 100 vezes), as is every space-grouped number around it: they
           // cannot be told apart, and a real NIF must not ship.
           // After a bare `+` the match starts with the country code. Any code
-          // other than Portugal's is read as a NIF, whatever joins its groups.
-          // With 351 the match is a phone when it holds nine digits (351 and
+          // other than Portugal's is read as a NIF or NISS, whatever joins its
+          // groups. With 351 the match is a phone when it holds nine digits (351 and
           // the phone's first two groups), the phone's last group follows
           // it through the match's separator, and neither a digit nor another
           // group of three or more digits through that separator comes after
