@@ -5,6 +5,9 @@
     "jsx": "react-jsx",
     "allowJs": false,
     "incremental": true,
+    // The content pipeline (read at build time) imports its modules with `.ts`
+    // extensions, for Node's native TypeScript support.
+    "allowImportingTsExtensions": true,
     "plugins": [{ "name": "next" }],
     "paths": { "@/*": ["./*"] }
   },

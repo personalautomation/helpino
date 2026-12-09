@@ -275,9 +275,13 @@ task:
   adds translations. Nothing stamps them by hand, which would mark stale text as fresh.
 - `content:check` compares each key and reports it as **stale** (English changed, or no hash),
   **missing** (not translated) or **orphan** (no longer in English). These are warnings, never
-  errors (decision C10): the app shows the English text for those keys (or a fresh machine
-  translation labelled as such) until it is reviewed. The bundle carries the stale and missing
-  keys per locale for that fallback.
+  errors (decision C10). The bundle carries the stale and missing keys per locale, and the app
+  shows a guide in a translation only when it has none: otherwise the whole guide is shown in
+  English with a "not translated yet" notice, and no markdown file is published in that language
+  (§6), so English text never passes for the translation and outdated text never passes for
+  current. (M7 may replace this with a fresh machine translation labelled as such.) Glossary
+  translations carry no such state: a term a locale does not explain is explained in English,
+  marked as English.
 - The English file has no `_meta` or `_hashes`; a translation must have `_meta`. Translation file
   names are pilot locales listed in the country's `locales`, and a translated text uses only the
   arguments of its English text (in task strings, stale and orphan keys, which the app replaces
@@ -345,8 +349,8 @@ From the bundle the app builds:
 
 | Output | Used by |
 |---|---|
-| Instruction pages (3 layouts) | PWA |
-| `/i/<country>/<task>/<step>.<lang>.md` + `llms.txt` | Any AI chat, search engines |
+| Instruction pages (3 layouts) — built in M3 | PWA |
+| `/i/<country>/<task>/<step>.<lang>.md` + `llms.txt` — built in M3 | Any AI chat, search engines |
 | Prepared prompts for "Help with this step" (instruction text only, no personal data) | Help buttons |
 | Action button sets per task | App, Telegram bot, web push |
 | Core API (REST + OpenAPI) | Later AI integrations |
