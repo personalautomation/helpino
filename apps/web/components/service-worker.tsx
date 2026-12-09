@@ -50,7 +50,9 @@ export function ServiceWorker() {
       .then(note);
     // A worker that takes the page over (the first one, or a new build's) is told at once.
     // After a deploy the old one may have been told just before and ask once more; its
-    // answer is dropped if the new one has taken over by then (public/sw.js).
+    // answer is mostly dropped once the new one has taken over, and one that comes back
+    // before the old worker learns it was replaced is kept under the old build's key, which
+    // the new one asks again at the next showing (public/sw.js).
     navigator.serviceWorker.addEventListener("controllerchange", note);
     window.addEventListener("pageshow", note);
     document.addEventListener("visibilitychange", note);
