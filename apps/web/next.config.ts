@@ -45,7 +45,8 @@ const nextConfig: NextConfig = {
   env: {
     // The service worker's version (components/service-worker.tsx): each build
     // gets its own, so a deploy installs the worker anew and refreshes its offline pages.
-    NEXT_PUBLIC_BUILD_ID: process.env["VERCEL_GIT_COMMIT_SHA"] ?? String(Date.now()),
+    // A deploy from the CLI, not from git, has the variable set but empty: `||`, not `??`.
+    NEXT_PUBLIC_BUILD_ID: process.env["VERCEL_GIT_COMMIT_SHA"] || String(Date.now()),
   },
   async headers() {
     return [

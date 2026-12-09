@@ -26,8 +26,10 @@ for (const path of ["/en", `/en${FULL_STEP}`]) {
     for (let i = 0; i < controls.length + 5; i++) {
       const focused = await page.evaluate(() => {
         const el = document.activeElement as HTMLElement | null;
-        // The dev server's own overlay (a shadow root) is not part of the page.
-        if (!el || el === document.body || el.tagName === "NEXTJS-PORTAL") return null;
+        // The dev server's overlay and a Vercel preview's toolbar (shadow roots the platform
+        // adds) are not part of the page.
+        const foreign = ["NEXTJS-PORTAL", "VERCEL-LIVE-FEEDBACK"];
+        if (!el || el === document.body || foreign.includes(el.tagName)) return null;
         const style = getComputedStyle(el);
         return {
           kb: el.dataset["kb"] ?? "",
