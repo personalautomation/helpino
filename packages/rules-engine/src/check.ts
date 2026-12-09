@@ -8,7 +8,10 @@ import type { JsonLogic } from "./types.ts";
 export type Root = "profile" | "params" | "event" | "period";
 
 export interface CheckScope {
-  /** Roots available here: `event.*` only where an event is applied, `period.*` only in schedules. */
+  /**
+   * Roots available here: `event.*` only where an event is applied, `period.*` only in
+   * schedules.
+   */
   roots: ReadonlySet<Root>;
   /** Params the rule declares (`params.<name>`). */
   params?: ReadonlySet<string>;

@@ -110,7 +110,10 @@ function lookup(data: unknown, path: string): unknown {
   return node;
 }
 
-/** The period key `ledger` reads: `current_year`/`current_quarter`/`current_month` resolve against today. */
+/**
+ * The period key `ledger` reads: `current_year`/`current_quarter`/`current_month` resolve against
+ * today.
+ */
 function ledgerKey(key: unknown, env: Env): string {
   switch (key) {
     case "current_year":

@@ -225,11 +225,11 @@ is the country bundle `content:build` writes. The engine never reads the clock (
 input) or storage.
 
 1. Events are sorted by date, then id (those without one last), then content, so the input order
-   never shows, and get their event type's defaults
-   (`category: services`, `has_invoice: false`). An unknown type, a bad date, a missing required
-   field, an id another accepted event already has, or an id that is not text leaves the event out
-   with a notice; only an accepted event takes its id, so the first one accepted keeps it. A null or empty id counts as none (the rules see no `event.id`), and a field
-   stored as null counts as not given (it gets its default).
+   never shows, and get their event type's defaults (`category: services`, `has_invoice: false`).
+   An unknown type, a bad date, a missing required field, an id another accepted event already
+   has, or an id that is not text leaves the event out with a notice; only an accepted event
+   takes its id, so the first one accepted keeps it. A null or empty id counts as none (the rules
+   see no `event.id`), and a field stored as null counts as not given (it gets its default).
 2. Each event is applied with the rules of **its own tax year** (the year of its date) whose
    `applies_when` holds for the profile; there is no fallback to another year's rules. Each matching
    `on_event` adds `add` to `ledgers[ledger][key]`, rounded to cents. A year without rules gives one
@@ -242,8 +242,8 @@ input) or storage.
    it too. An id like `2026-Q1` can still equal a period key: only the task id is unique. An
    event without an id is keyed `#<hash>`, a hash of its content, `~2`, `~3`, … for identical
    further ones, so adding other events never renames it.
-4. Schedules of every tax year up to today's make their instances, `<task>@<rule>/<period key>` (§3): two rules
-   scheduling one task never share an id.
+4. Schedules of every tax year up to today's make their instances, `<task>@<rule>/<period key>`
+   (§3): two rules scheduling one task never share an id.
 5. Alerts of today's tax year; a created task is `<task>@<rule>/<alert>/<year>`.
 6. Tasks are sorted by due date (undated last), then id: the same input gives the same output,
    whatever order the events come in.
