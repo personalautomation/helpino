@@ -117,7 +117,8 @@ sources:                         # official sources for every fact used by this 
 ```
 
 A `due.rule` that does not resolve to a rule yet is a warning, not an error: deadline rules may
-arrive after the task (the fatura-recibo rule is written in M2).
+arrive after the task, which has no due date until they do. A `due.rule` that names a rule
+without a `due` expression is an error (see rules-format.md §3, deadline rules).
 
 Notes:
 - Action labels and descriptions live in `strings/<lang>.yaml` (`actions.<id>.label`).

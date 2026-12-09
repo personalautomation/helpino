@@ -1,4 +1,4 @@
-# Recorded when the user taps "I got paid". Rules that use it arrive in M2 (#5).
+# Recorded when the user taps "I got paid". The 2026 rules (rules/2026) count it.
 id: payment_received
 fields:
   date: { type: date, required: true }

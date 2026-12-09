@@ -13,7 +13,7 @@ trigger:
   when: { "==": [{ "var": "event.has_invoice" }, false] }
 
 due:
-  rule: pt.fatura-recibo.due # [VERIFY] written in M2 (#5)
+  rule: pt.fatura-recibo.due # rules/2026/fatura-recibo-due.yaml [VERIFY]
 
 states:
   - id: todo
