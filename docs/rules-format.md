@@ -228,7 +228,7 @@ input) or storage.
    never shows, and get their event type's defaults
    (`category: services`, `has_invoice: false`). An unknown type, a bad date, a missing required
    field, an id another accepted event already has, or an id that is not text leaves the event out
-   with a notice. A null or empty id counts as none (the rules see no `event.id`), and a field
+   with a notice; only an accepted event takes its id, so the first one accepted keeps it. A null or empty id counts as none (the rules see no `event.id`), and a field
    stored as null counts as not given (it gets its default).
 2. Each event is applied with the rules of **its own tax year** (the year of its date) whose
    `applies_when` holds for the profile; there is no fallback to another year's rules. Each matching
@@ -240,8 +240,8 @@ input) or storage.
    the event id with `%`, `/` and a leading `#` escaped as `%25`, `%2F`, `%23`, so an invoice
    number like `FR 2026/15` never matches a content or an alert key; notices name the event by
    it too. An id like `2026-Q1` can still equal a period key: only the task id is unique. An
-   event without an id is keyed `#<hash>`, a hash of its content, `~2` for an identical second
-   one, so adding other events never renames it.
+   event without an id is keyed `#<hash>`, a hash of its content, `~2`, `~3`, … for identical
+   further ones, so adding other events never renames it.
 4. Schedules of every tax year up to today's make their instances, `<task>@<rule>/<period key>` (§3): two rules
    scheduling one task never share an id.
 5. Alerts of today's tax year; a created task is `<task>@<rule>/<alert>/<year>`.

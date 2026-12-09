@@ -162,7 +162,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
 
   // 1. Events in a total order: by date, then id, then content, so the input order never shows.
   // An event without an id (or with a null or empty one) is keyed by its content (`#<hash>`,
-  // `~2` for an identical second one), so adding another event never renames it. An id is text
+  // `~2`, `~3`, … for identical further ones), so adding another event never renames it. An id is text
   // and used by one accepted event only. Its key is the id escaped (`%`, `/`, a leading `#`),
   // so it never matches a content key or an alert key (`<rule>/<alert>/<year>`), nor does an
   // event's task id match a content-keyed, a scheduled or an alert-created one.
