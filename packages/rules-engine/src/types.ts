@@ -75,8 +75,10 @@ export interface EngineContent {
 export interface LedgerEvent {
   /**
    * Stable id from storage. Task instances it creates are named after it, escaped
-   * (`FR 2026/15` → `<task>@FR 2026%2F15`); a missing, null or empty id counts as none, and
-   * they are named after a hash of the event's content (`<task>@#<hash>`).
+   * (`FR 2026/15` → `<task>@FR 2026%2F15`). A missing, null or empty id counts as none: they
+   * are named after a hash of the event's content (`<task>@#<hash>`, with `~2` for an
+   * identical second one). An event whose id is not text, or is another event's, is left out
+   * with an `invalid_event` notice.
    */
   id?: string;
   type: string;
