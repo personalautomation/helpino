@@ -159,7 +159,10 @@ async function noteStartLocale(inputs) {
     // A worker replaced while it asked (a deploy, or a changed script under the same URL)
     // leaves the answer to the one now active; by URL only where `self.serviceWorker` is missing.
     const active = self.registration.active;
-    if (self.serviceWorker ? active !== self.serviceWorker : active?.scriptURL !== self.location.href) return;
+    if (
+      self.serviceWorker ? active !== self.serviceWorker : active?.scriptURL !== self.location.href
+    )
+      return;
     const headers = { [KEY_HEADER]: key, [ASKED_AT_HEADER]: String(Date.now()) };
     await cache.put(START_KEY, new Response(locale, { headers }));
   } catch {
