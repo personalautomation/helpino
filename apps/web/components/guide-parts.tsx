@@ -1,13 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Notice, PortalLabel } from "@helpino/ui";
 import type { Locale } from "@/i18n/locales";
-import {
-  labelTranslation,
-  splitAtLabel,
-  stepPath,
-  type GuideView,
-  type StepView,
-} from "@/lib/guide";
+import { splitAtLabel, stepPath, type GuideView, type StepView } from "@/lib/guide";
 
 /**
  * A content text with `{ui_label}` shown as the portal's label next to its
@@ -19,7 +13,7 @@ export function LabelledText({ text, step }: { text: string; step: StepView }) {
     <span key={i}>
       {part}
       {i < parts.length - 1 && step.labelPt && (
-        <PortalLabel pt={step.labelPt} translation={labelTranslation(step)} />
+        <PortalLabel pt={step.labelPt} translation={step.label} />
       )}
     </span>
   ));

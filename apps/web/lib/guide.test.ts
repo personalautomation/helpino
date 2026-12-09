@@ -1,24 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  guideLanguages,
-  guideView,
-  labelTranslation,
-  splitAtLabel,
-  taskSlug,
-  type CountryBundle,
-} from "./guide";
+import { guideLanguages, guideView, labelTranslation, splitAtLabel, taskSlug } from "./guide";
 import { completeRussian, fixture } from "./test-bundles";
-
-/** The fixture with the ru translation state replaced. */
-function withRussianState(state: { stale: string[]; missing: string[] }): CountryBundle {
-  const copy = completeRussian();
-  copy.tasks["zz.sample-task"]!.translation["ru"] = {
-    status: "machine",
-    reviewed_by: [],
-    ...state,
-  };
-  return copy;
-}
 
 describe("guideView", () => {
   it("shows English to an English interface", () => {
@@ -47,7 +29,7 @@ describe("guideView", () => {
     ["a missing key", { stale: [], missing: ["steps.done.title"] }],
     ["a stale key", { stale: ["steps.open-portal.title"], missing: [] }],
   ])("shows the whole guide in English, marked untranslated, when ru has %s", (_, state) => {
-    const guide = guideView(withRussianState(state), "sample-task", "ru");
+    const guide = guideView(completeRussian({}, state), "sample-task", "ru");
     expect(guide).toMatchObject({ lang: "en", translated: false, title: "Do the sample task" });
     expect(guide?.steps.map((step) => step.title)).toEqual(["Open the portal", "Done"]);
     expect(guide?.steps[0]?.label).toBe("Log in");
@@ -110,7 +92,7 @@ describe("helpers", () => {
   it("does not list a partial or stale translation", () => {
     expect(guideLanguages(fixture, "sample-task")).toEqual(["en"]);
     expect(
-      guideLanguages(withRussianState({ stale: ["task.title"], missing: [] }), "sample-task"),
+      guideLanguages(completeRussian({}, { stale: ["task.title"], missing: [] }), "sample-task"),
     ).toEqual(["en"]);
   });
 

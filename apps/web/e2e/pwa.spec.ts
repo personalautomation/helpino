@@ -12,24 +12,24 @@ async function openUnderWorker(page: Page, path: string): Promise<void> {
     .toBe(true);
 }
 
-/** Waits until the worker has noted the locale `/` opens in online, before going offline. */
-async function startLocaleNoted(page: Page, locale: string): Promise<void> {
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const stored = await caches.match("/__sw/start", { cacheName: "helpino-pages" });
-        return stored ? stored.text() : null;
-      }),
-    )
-    .toBe(locale);
-}
-
-/** The key the noted locale was asked with: the build, the cookie and the browser's languages. */
-const startKey = (page: Page) =>
+/**
+ * The locale the worker noted for `/`, and the key it was asked with: the
+ * build, the cookie and the browser's languages.
+ */
+const startEntry = (page: Page) =>
   page.evaluate(async () => {
     const stored = await caches.match("/__sw/start", { cacheName: "helpino-pages" });
-    return stored?.headers.get("x-helpino-key") ?? null;
+    return stored
+      ? { locale: await stored.text(), key: stored.headers.get("x-helpino-key") }
+      : null;
   });
+
+/** Waits until the worker has noted the locale `/` opens in online, before going offline. */
+async function startLocaleNoted(page: Page, locale: string): Promise<void> {
+  await expect.poll(async () => (await startEntry(page))?.locale ?? null).toBe(locale);
+}
+
+const startKey = async (page: Page) => (await startEntry(page))?.key ?? null;
 
 // Counts the messages the page sends its worker, and keeps the page's own (first)
 // register() call, so a test can wait for either.
@@ -73,6 +73,14 @@ const askWorker = async (page: Page) =>
   });
 
 const cacheNames = (page: Page) => page.evaluate(async () => (await caches.keys()).sort());
+
+/** The paths a cache holds. */
+const cachePaths = (page: Page, name: string) =>
+  page.evaluate(
+    async (name) =>
+      (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname),
+    name,
+  );
 
 test("the manifest describes an installable Helpino app", async ({ request }) => {
   const manifest = await (await request.get("/manifest.webmanifest")).json();
@@ -259,10 +267,7 @@ test("a new build replaces the offline pages and keeps the opened ones", async (
   await expect.poll(() => cacheNames(page)).toEqual(["helpino-offline-e2e-next", "helpino-pages"]);
   await askWorker(page);
   await expect.poll(() => startKey(page)).toBe(`e2e-next|${inputs}`);
-  const offlineEntries = await page.evaluate(async () => {
-    const cache = await caches.open("helpino-offline-e2e-next");
-    return (await cache.keys()).map((request) => new URL(request.url).pathname);
-  });
+  const offlineEntries = await cachePaths(page, "helpino-offline-e2e-next");
   expect(offlineEntries).toEqual(expect.arrayContaining(LOCALES.map((l) => `/${l}/offline`)));
   // Their stylesheets come along, so an offline page is never shown unstyled.
   expect(offlineEntries.some((path) => path.endsWith(".css"))).toBe(true);
@@ -288,11 +293,7 @@ test("the kept pages are bounded, and the start language survives the trimming",
     for (let i = 0; i < count; i++) await cache.put(`/filler/${i}`, new Response(""));
   }, cap + 20);
   await page.reload();
-  const kept = async () =>
-    page.evaluate(async () => {
-      const cache = await caches.open("helpino-pages");
-      return (await cache.keys()).map((request) => new URL(request.url).pathname);
-    });
+  const kept = () => cachePaths(page, "helpino-pages");
   await expect.poll(async () => (await kept()).length).toBeLessThanOrEqual(cap + 1);
   const paths = await kept();
   expect(paths).toContain("/__sw/start");

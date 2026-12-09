@@ -6,15 +6,18 @@ import type { CountryBundle } from "./guide";
 export const fixture = bundle as unknown as CountryBundle;
 
 /**
- * The fixture with its ru translation complete and current, and the glossary
- * explaining in Russian the terms given.
+ * The fixture with its ru translation complete (current, unless `state` names
+ * stale or missing keys), and the glossary explaining in Russian the terms given.
  */
-export function completeRussian(glossary: Record<string, string> = {}): CountryBundle {
+export function completeRussian(
+  glossary: Record<string, string> = {},
+  state: { stale: string[]; missing: string[] } = { stale: [], missing: [] },
+): CountryBundle {
   const copy = structuredClone(fixture);
   const entry = copy.tasks["zz.sample-task"]!;
   const steps = entry.strings["ru"]!["steps"] as Record<string, Record<string, unknown>>;
   steps["done"]!["title"] = "RU Done";
-  entry.translation["ru"] = { status: "machine", reviewed_by: [], stale: [], missing: [] };
+  entry.translation["ru"] = { status: "machine", reviewed_by: [], ...state };
   copy.glossary.explanations["ru"] = glossary;
   return copy;
 }
