@@ -1,0 +1,71 @@
+# Segurança Social for independent workers (trabalhador independente), 2026.
+# Every number is a draft until #20 checks it against the sources. [VERIFY]
+id: pt.ss-independent
+country: pt
+tax_year: 2026
+status: unverified
+sources:
+  - id: ss-guia-independentes
+    url: https://www.seg-social.pt/ptss/pssd/documento/cmc1xyfxz00dekl2ynxz676sw # [VERIFY] guide for independent workers
+    checked_on: null
+  - id: codigo-contributivo
+    url: https://diariodarepublica.pt/dr/legislacao-consolidada/lei/2009-34514575 # [VERIFY] Código dos Regimes Contributivos, arts. 151–168
+    checked_on: null
+
+params:
+  contribution_rate: { value: 0.214, source: codigo-contributivo } # [VERIFY]
+  relevant_income_share_services: { value: 0.70, source: codigo-contributivo } # [VERIFY]
+  min_monthly_contribution_eur: { value: 20, source: ss-guia-independentes } # [VERIFY]
+  first_year_exemption_months: { value: 12, source: ss-guia-independentes } # [VERIFY]
+
+applies_when:
+  "==": [{ "var": "profile.independent_activity" }, true]
+
+on_event:
+  - event: payment_received
+    when: { "==": [{ "var": "event.category" }, "services"] }
+    update:
+      - ledger: ss_income_services # gross, as declared quarterly
+        key: { "quarter": [{ "var": "event.date" }] }
+        add: { "var": "event.amount" }
+      - ledger: ss_relevant_income # 70 % of it: the base of the contribution
+        key: { "quarter": [{ "var": "event.date" }] }
+        add:
+          { "*": [{ "var": "event.amount" }, { "var": "params.relevant_income_share_services" }] }
+
+schedules:
+  # Quarterly declaration: Jan/Apr/Jul/Oct, for the quarter before. [VERIFY]
+  # Whether it is also due in the first 12 months of activity: [VERIFY] (#20).
+  - task: pt.ss-quarterly-declaration
+    every: quarter
+    due: { "last_day_of_month_after_quarter": [] }
+    skip_when: # quarters that ended before the activity started
+      "<": [{ "var": "period.end" }, { "var": "profile.activity_start" }]
+    prefill:
+      income_services: { "ledger": ["ss_income_services", { "var": "period.key" }] }
+
+  # Monthly contribution, paid between the 10th and the 20th of the next month. [VERIFY]
+  - task: pt.ss-monthly-payment
+    every: month
+    window: { from_day: 10, to_day: 20, month_offset: 1 }
+    skip_when: # the first 12 months of activity are exempt; also every month before it began
+      "<":
+        - { "months_since": [{ "var": "profile.activity_start" }, { "var": "period.start" }] }
+        - { "var": "params.first_year_exemption_months" }
+    prefill:
+      # rate × a third of the relevant income of the quarter last declared,
+      # never below the minimum. The declaration of January sets the base for
+      # February–April, April's for May–July, and so on. [VERIFY] the base
+      # quarter, and the cap of 12 × IAS left out here (#20).
+      estimated_amount:
+        round:
+          - max:
+              - { "var": "params.min_monthly_contribution_eur" }
+              - "/":
+                  - "*":
+                      - { "var": "params.contribution_rate" }
+                      - ledger:
+                          - ss_relevant_income
+                          - quarter: [{ "add_months": [{ "var": "period.start" }, -4] }]
+                  - 3
+          - 2

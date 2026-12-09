@@ -16,13 +16,24 @@ const pt = () => {
 };
 
 describe("the repository's content", () => {
-  it("passes, warning about the missing deadline rule and the placeholder screenshots (AC1)", () => {
+  it("passes with every rule fixture replayed, warning about tasks still to write and the placeholder screenshots (AC1)", () => {
     const result = checkContent(REPO_ROOT);
     expect(result.findings.errors.map(formatFinding)).toEqual([]);
     expect(result.summary.countries).toContain("pt");
     expect(result.summary.tasks).toBeGreaterThanOrEqual(1);
+    expect(result.summary.rules).toBeGreaterThanOrEqual(3);
+    expect(result.summary.fixtureCases).toBeGreaterThanOrEqual(18);
     const warnings = result.findings.warnings.map(formatFinding).join("\n");
-    expect(warnings).toContain('due.rule "pt.fatura-recibo.due" does not resolve');
+    // The deadline rule of the fatura-recibo task exists now (#5).
+    expect(warnings).not.toContain("pt.fatura-recibo.due");
+    // Tasks the 2026 rules schedule arrive in M7 (#16): warnings, not errors (AC10 of #5).
+    for (const task of [
+      "pt.ss-quarterly-declaration",
+      "pt.ss-monthly-payment",
+      "pt.iva-leave-exemption",
+    ]) {
+      expect(warnings).toMatch(new RegExp(`"${task}".* does not resolve to a task yet`));
+    }
     expect(warnings).toMatch(/\d+ placeholder screenshot\(s\)/);
   });
 

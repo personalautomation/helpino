@@ -1,0 +1,19 @@
+# When the fatura-recibo for a payment received without one is due.
+# [VERIFY] the number of business days and the rule itself (#20).
+id: pt.fatura-recibo.due
+country: pt
+tax_year: 2026
+status: unverified
+sources:
+  - id: civa-art36
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/codigo-do-iva-indice.aspx # [VERIFY] article 36
+    checked_on: null
+  - id: cirs-art115
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/cirs_rep/Pages/codigo-do-irs-indice.aspx # [VERIFY] article 115
+    checked_on: null
+
+params:
+  issue_within_business_days: { value: 5, source: civa-art36 } # [VERIFY]
+
+due:
+  add_business_days: [{ "var": "event.date" }, { "var": "params.issue_within_business_days" }]

@@ -1,0 +1,45 @@
+# Fixture cases of pt.fatura-recibo.due, through the fatura-recibo task it dates.
+- name: a payment without an invoice makes the task due 5 business days later, over Good Friday
+  today: 2026-04-01
+  profile: { independent_activity: true }
+  events:
+    - { id: pay-1, type: payment_received, date: 2026-04-01, amount: 600 }
+  expect:
+    tasks:
+      pt.fatura-recibo:
+        - { key: pay-1, due: 2026-04-09 }
+
+- name: a payment with the invoice already issued makes no task
+  today: 2026-04-01
+  profile: { independent_activity: true }
+  events:
+    - { type: payment_received, date: 2026-04-01, amount: 600, has_invoice: true }
+  expect:
+    tasks:
+      pt.fatura-recibo: []
+
+- name: weekends and holidays are skipped, also into the next year
+  today: 2026-12-31
+  profile: { independent_activity: true }
+  events:
+    # Friday before the 25 April weekend; 1 May is a holiday.
+    - { id: april, type: payment_received, date: 2026-04-24, amount: 100 }
+    # Friday before 8 December.
+    - { id: december, type: payment_received, date: 2026-12-04, amount: 100 }
+    # Monday after Christmas: over 1 January 2027.
+    - { id: new-year, type: payment_received, date: 2026-12-28, amount: 100 }
+  expect:
+    tasks:
+      pt.fatura-recibo:
+        - { key: april, due: 2026-05-04 }
+        - { key: december, due: 2026-12-14 }
+        - { key: new-year, due: 2027-01-05 }
+
+- name: someone without an independent activity gets no task
+  today: 2026-04-01
+  profile: { independent_activity: false }
+  events:
+    - { type: payment_received, date: 2026-04-01, amount: 600 }
+  expect:
+    tasks:
+      pt.fatura-recibo: []

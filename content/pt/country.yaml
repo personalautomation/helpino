@@ -11,3 +11,42 @@ portals:
   ss:
     name: Segurança Social Direta
     url: https://app.seg-social.pt/ # [VERIFY] exact entry page
+
+# National public holidays, for deadlines counted in business days
+# (add_business_days). Municipal holidays are left out. Carnival is not a
+# national holiday. [VERIFY] each year's list against the official calendar.
+public_holidays:
+  sources:
+    - id: codigo-trabalho-feriados
+      url: https://diariodarepublica.pt/dr/legislacao-consolidada/lei/2009-34546475 # [VERIFY] Código do Trabalho, art. 234
+      checked_on: null
+  dates:
+    "2026":
+      - 2026-01-01 # Ano Novo
+      - 2026-04-03 # Sexta-feira Santa
+      - 2026-04-05 # Páscoa
+      - 2026-04-25 # Dia da Liberdade
+      - 2026-05-01 # Dia do Trabalhador
+      - 2026-06-04 # Corpo de Deus
+      - 2026-06-10 # Dia de Portugal
+      - 2026-08-15 # Assunção de Nossa Senhora
+      - 2026-10-05 # Implantação da República
+      - 2026-11-01 # Todos os Santos
+      - 2026-12-01 # Restauração da Independência
+      - 2026-12-08 # Imaculada Conceição
+      - 2026-12-25 # Natal
+    # Deadlines of late-2026 payments reach into 2027.
+    "2027":
+      - 2027-01-01 # Ano Novo
+      - 2027-03-26 # Sexta-feira Santa
+      - 2027-03-28 # Páscoa
+      - 2027-04-25 # Dia da Liberdade
+      - 2027-05-01 # Dia do Trabalhador
+      - 2027-05-27 # Corpo de Deus
+      - 2027-06-10 # Dia de Portugal
+      - 2027-08-15 # Assunção de Nossa Senhora
+      - 2027-10-05 # Implantação da República
+      - 2027-11-01 # Todos os Santos
+      - 2027-12-01 # Restauração da Independência
+      - 2027-12-08 # Imaculada Conceição
+      - 2027-12-25 # Natal
