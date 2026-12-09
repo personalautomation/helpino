@@ -73,7 +73,11 @@ export interface EngineContent {
 
 /** A recorded life event: its type, its date and the fields of its type. */
 export interface LedgerEvent {
-  /** Stable id from storage; task instances it creates are named after it. */
+  /**
+   * Stable id from storage. Task instances it creates are named after it, escaped
+   * (`FR 2026/15` → `<task>@FR 2026%2F15`); a missing, null or empty id counts as none, and
+   * they are named after a hash of the event's content (`<task>@#<hash>`).
+   */
   id?: string;
   type: string;
   date: string;

@@ -238,9 +238,10 @@ input) or storage.
 3. Task triggers create an instance per matching event, `<task>@<event key>`, due from its
    deadline rule of the event's year (none → `null` and a `missing_due_rule` notice). The key is
    the event id with `%`, `/` and a leading `#` escaped as `%25`, `%2F`, `%23`, so an invoice
-   number like `FR 2026/15` never matches a content, period or alert key (notices name the event
-   by it too); an event without an id is keyed `#<hash>`, a hash of its content, `~2` for an
-   identical second one, so adding other events never renames it.
+   number like `FR 2026/15` never matches a content or an alert key; notices name the event by
+   it too. An id like `2026-Q1` can still equal a period key: only the task id is unique. An
+   event without an id is keyed `#<hash>`, a hash of its content, `~2` for an identical second
+   one, so adding other events never renames it.
 4. Schedules of every tax year up to today's make their instances, `<task>@<rule>/<period key>` (§3): two rules
    scheduling one task never share an id.
 5. Alerts of today's tax year; a created task is `<task>@<rule>/<alert>/<year>`.

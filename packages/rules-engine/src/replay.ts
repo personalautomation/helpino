@@ -52,7 +52,8 @@ export interface TaskInstance {
   /**
    * The event id with `%`, `/` and a leading `#` escaped (`%25`, `%2F`, `%23`), or
    * `#<hash of its content>` for an event without an id; the period key; or
-   * `<rule>/<alert>/<year>`. The escaping keeps these three kinds apart.
+   * `<rule>/<alert>/<year>`. The escaping keeps an event key apart from a content or an alert
+   * key, not from a period key (an event id may be `2026-Q1`): only the id is unique.
    */
   key: string;
   due: string | null;
@@ -163,8 +164,8 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   // An event without an id (or with a null or empty one) is keyed by its content (`#<hash>`,
   // `~2` for an identical second one), so adding another event never renames it. An id is text
   // and used by one accepted event only. Its key is the id escaped (`%`, `/`, a leading `#`),
-  // so it never matches a content key, a period key or an alert key (`<rule>/<alert>/<year>`),
-  // nor does an event's task id match a content-keyed, a scheduled or an alert-created one.
+  // so it never matches a content key or an alert key (`<rule>/<alert>/<year>`), nor does an
+  // event's task id match a content-keyed, a scheduled or an alert-created one.
   const applied: Applied[] = [];
   const keys = new Set<string>(); // keys of accepted events
   const ordered = events.map((raw) => ({ raw, ...eventOrder(raw) }));
