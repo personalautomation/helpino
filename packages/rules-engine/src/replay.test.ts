@@ -270,6 +270,24 @@ describe("replay", () => {
     );
     expect(invoices).toContain("zz.invoice@50%25");
     expect(invoices.filter((id) => /^zz\.invoice@#[0-9a-f]{8}$/.test(id))).toHaveLength(2);
+    // The key is escaped too, so it never reads as a content key or an alert key.
+    const keys = result.tasks.filter((t) => t.task === "zz.invoice").map((t) => t.key);
+    expect(keys).toEqual(expect.arrayContaining(["%230", "FR 2026%2F15", "50%25"]));
+  });
+
+  it("names an event by its escaped key in notices, apart from a content key", () => {
+    const result = replay({
+      ...base,
+      events: [
+        { id: "#0", type: "gift", date: "2026-02-01" },
+        { id: "#0", type: "paid", date: "2026-02-02", amount: 1 },
+        { id: "#0", type: "paid", date: "2026-02-03", amount: 2 },
+      ],
+    });
+    expect(result.notices.map((notice) => notice.message)).toEqual([
+      'event "%230": "gift" is not an event type of this country',
+      'event "%230": the id is used by another event; it is left out',
+    ]);
   });
 
   it("hashes a null or empty id as no id, so the stored form never renames a task", () => {
@@ -279,6 +297,34 @@ describe("replay", () => {
     const none = invoiceId(event);
     expect(invoiceId({ ...event, id: null } as unknown as LedgerEvent)).toBe(none);
     expect(invoiceId({ ...event, id: "" })).toBe(none);
+    // A field stored as null is a field not given: same hash, and it gets its default.
+    const stored = { ...event, category: null, has_invoice: null } as unknown as LedgerEvent;
+    expect(invoiceId(stored)).toBe(none);
+    expect(replay({ ...base, events: [stored] }).ledgers["income"]).toEqual({ "2026-Q1": 32 });
+  });
+
+  it("shows the rules no id for an event with a null or empty one", () => {
+    const seen = (event: LedgerEvent) =>
+      replay({
+        ...base,
+        content: {
+          ...content,
+          tasks: {
+            ...content.tasks,
+            "zz.noid": {
+              task: {
+                id: "zz.noid",
+                trigger: { event: "paid", when: { "==": [{ var: "event.id" }, null] } },
+              },
+            },
+          } as EngineContent["tasks"],
+        },
+        events: [event],
+      }).tasks.some((t) => t.task === "zz.noid");
+    const event = { type: "paid", date: "2026-02-06", amount: 32 };
+    expect(seen(event)).toBe(true);
+    expect(seen({ ...event, id: "" })).toBe(true);
+    expect(seen({ ...event, id: "z" })).toBe(false);
   });
 
   it("turns an expression that fails into a notice, not a crash", () => {
