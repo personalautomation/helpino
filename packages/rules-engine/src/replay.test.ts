@@ -175,7 +175,7 @@ describe("replay", () => {
     const shuffled = [events[3], events[1], events[4], events[0], events[2]] as LedgerEvent[];
     expect(JSON.stringify(replay({ ...base, events: shuffled }))).toBe(expected);
     expect(JSON.stringify(replay({ ...base, events: [...events].reverse() }))).toBe(expected);
-    // Events without an id too: their `#<index>` key follows the replay order, not the input's.
+    // Events without an id too: their `#<hash>` key comes from their content, not their place.
     const idless = events.map((event) => {
       const copy: LedgerEvent = { ...event };
       delete copy.id;
@@ -219,12 +219,43 @@ describe("replay", () => {
       ],
     });
     expect(result.notices.map((notice) => notice.message)).toEqual([
-      'event #1: "gift" is not an event type of this country',
-      "event #2: missing amount; it is left out",
-      'event #3: date "2026-02-30" is not an ISO date; it is left out',
+      expect.stringMatching(/^event #[0-9a-f]{8}: "gift" is not an event type of this country$/),
+      expect.stringMatching(/^event #[0-9a-f]{8}: missing amount; it is left out$/),
+      expect.stringMatching(/^event #[0-9a-f]{8}: date "2026-02-30" is not an ISO date; it is/),
     ]);
     expect(result.ledgers["income"]).toEqual({ "2026-Q1": 5 });
-    expect(result.tasks.find((t) => t.task === "zz.invoice")?.id).toBe("zz.invoice@#0");
+    expect(result.tasks.find((t) => t.task === "zz.invoice")?.id).toMatch(
+      /^zz\.invoice@#[0-9a-f]{8}$/,
+    );
+  });
+
+  it("keys an event without an id by its content, so other events never rename its tasks", () => {
+    const invoiceIds = (list: LedgerEvent[]) =>
+      replay({ ...base, events: list })
+        .tasks.filter((t) => t.task === "zz.invoice")
+        .map((t) => t.id);
+    const late: LedgerEvent = { type: "paid", date: "2026-03-01", amount: 10 };
+    const [alone] = invoiceIds([late]);
+    const withEarlier = invoiceIds([{ type: "paid", date: "2026-02-01", amount: 7 }, late]);
+    expect(withEarlier).toContain(alone);
+    // Two identical events still get two tasks, the second one `~2`.
+    expect(invoiceIds([late, { ...late }])).toEqual([alone, `${alone}~2`]);
+  });
+
+  it("leaves out an event whose id is taken or starts with #", () => {
+    const result = replay({
+      ...base,
+      events: [
+        { id: "x", type: "paid", date: "2026-02-01", amount: 1 },
+        { id: "x", type: "paid", date: "2026-02-02", amount: 2 },
+        { id: "#0", type: "paid", date: "2026-02-03", amount: 3 },
+      ],
+    });
+    expect(result.notices.map((notice) => notice.message)).toEqual([
+      "event x: the id is used by another event; it is left out",
+      "event #0: the id starts with #; it is left out",
+    ]);
+    expect(result.ledgers["income"]).toEqual({ "2026-Q1": 1 });
   });
 
   it("turns an expression that fails into a notice, not a crash", () => {

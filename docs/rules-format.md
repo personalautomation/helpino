@@ -166,7 +166,9 @@ due:
 the rule id: `pt: { iva-art53: { alerts: { approaching-threshold: { title, body } } } }`. English
 must give every alert a title and a body; translations are compared as for tasks. They travel in
 the country bundle as `rule_strings.<year>.<lang>`, so the app has the text of every alert replay
-returns.
+returns, and each translation's state as `rule_translation.<year>.<lang>` (`status`,
+`reviewed_by`, `stale` and `missing` keys against that year's English, as a task's `translation`),
+so the app marks machine-made and stale alert texts as it does task texts.
 
 **Public holidays.** `add_business_days` reads the national holidays of each year it crosses from
 `country.yaml` (`public_holidays: { sources, dates: { "2026": [ISO dates] } }`); a year without
@@ -175,8 +177,8 @@ dates makes the expression fail, and so the fixtures that reach it.
 **What `content:check` enforces:** the rule schema; `id` starting with the country and used once
 per tax year (the same `id` in another year's folder is that year's version); `tax_year` matching
 the folder; every `params[*].source` declared in the rule's own `sources`; `on_event` naming an
-existing event and only its fields; a task's `due.rule` naming a rule whose version in every tax
-year has a `due` expression; every expression in rules and tasks (`applies_when`,
+existing event and only its fields; a task's `due.rule` naming a rule whose every version has a
+`due` expression (an error otherwise); every expression in rules and tasks (`applies_when`,
 `on_event` `when`/`key`/`add`, schedule `due`/`skip_when`/`prefill`, alert `when`, `due`, task
 `trigger.when`, instruction variant `when`) checked by the engine — no unknown operation, the
 right number of arguments, only declared `params.*`, `event.*` only where an event is applied
@@ -186,7 +188,9 @@ rule of the country writes, paths and ledger names written out rather than compu
 at its line; English alert texts; a fixture file next to every rule, and every fixture case
 replaying as it says (§7). `schedules[*].task` and `alerts[*].creates_task` naming a task that does
 not exist yet is a **warning**: tasks may arrive after the rules that schedule them (the SS and IVA
-tasks are written in M7, #16).
+tasks are written in M7, #16). So is a tax year that has rules but no version of a task's
+`due.rule`: that year's instances get no due date until it does, and a new year's rules may arrive
+one file at a time.
 
 ## 4. JsonLogic operations
 
@@ -222,15 +226,17 @@ input) or storage.
 
 1. Events are sorted by date, then id (those without one last), then content, so the input order
    never shows, and get their event type's defaults
-   (`category: services`, `has_invoice: false`). An unknown type, a bad date or a missing required
-   field leaves the event out with a notice.
+   (`category: services`, `has_invoice: false`). An unknown type, a bad date, a missing required
+   field, an id another event already has or an id starting with `#` leaves the event out with a
+   notice.
 2. Each event is applied with the rules of **its own tax year** (the year of its date) whose
    `applies_when` holds for the profile; there is no fallback to another year's rules. Each matching
    `on_event` adds `add` to `ledgers[ledger][key]`, rounded to cents. A year without rules gives one
    `no_rules_for_year` notice; the event stays in the ledger and counts once that year's rules
    arrive.
-3. Task triggers create an instance per matching event, `<task>@<event id>` (or `@#<index>` for an
-   event without an id: its position in the order of step 1), due from its deadline rule of the event's year (none → `null` and a
+3. Task triggers create an instance per matching event, `<task>@<event id>` (or `@#<hash>` for an
+   event without an id: a hash of its content, `~2` for an identical second one, so adding other
+   events never renames it), due from its deadline rule of the event's year (none → `null` and a
    `missing_due_rule` notice).
 4. Schedules of every tax year up to today's make their instances, `<task>@<rule>/<period key>` (§3): two rules
    scheduling one task never share an id.

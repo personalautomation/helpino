@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCountryBundle, stableJson } from "./bundle.ts";
@@ -34,6 +34,36 @@ describe("the bundle", () => {
       missing: ["steps.done.title"],
     });
     expect(Object.keys(task?.strings["ru"] ?? {})).not.toContain("_hashes");
+  });
+
+  it("carries the same translation state for alert texts, by tax year and locale", () => {
+    const root = fixtureCopy();
+    const rule = join(root, "content/zz/rules/2026/ss-independent.yaml");
+    writeFileSync(
+      rule,
+      `${readFileSync(rule, "utf8")}\nalerts:\n  - id: big\n    when: { ">": [{ "ledger": ["ss_income_services", "current_quarter"] }, 5000] }\n`,
+    );
+    const strings = join(root, "content/zz/rules/2026/strings");
+    mkdirSync(strings);
+    writeFileSync(
+      join(strings, "en.yaml"),
+      "zz:\n  ss-independent:\n    alerts:\n      big:\n        title: A big quarter\n        body: Check it.\n",
+    );
+    writeFileSync(
+      join(strings, "ru.yaml"),
+      "_meta:\n  source: en\n  status: machine\n  reviewed_by: []\nzz:\n  ss-independent:\n    alerts:\n      big:\n        title: Большой квартал\n",
+    );
+    const bundle = buildCountryBundle(fixtureCountry(root)) as {
+      rule_translation: Record<string, Record<string, unknown>>;
+    };
+    expect(bundle.rule_translation["2026"]).toEqual({
+      ru: {
+        status: "machine",
+        reviewed_by: [],
+        stale: ["zz.ss-independent.alerts.big.title"],
+        missing: ["zz.ss-independent.alerts.big.body"],
+      },
+    });
   });
 
   it("content:build writes one JSON file per country", () => {

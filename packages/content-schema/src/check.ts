@@ -403,12 +403,22 @@ class CountryChecker {
         at(taskFile, ["due", "rule"]),
       );
     } else if (data.due) {
-      // Replay reads the version of the event's tax year, so every year's version needs `due`.
+      // Replay reads the version of the event's tax year, so every year's version needs `due`,
+      // and a year with rules but no version gives that year's instances no due date. A warning:
+      // a new year's rules may arrive one file at a time.
+      const years = new Set(this.country.rules.flatMap((rule) => ruleYearOf(rule.file.path) ?? []));
       for (const rule of this.country.rules) {
-        if (!rule.valid || rule.file.data.id !== data.due.rule) continue;
-        if (rule.file.data.due !== undefined) continue;
+        if ((rule.file.data as { id?: string } | null)?.id !== data.due.rule) continue;
+        years.delete(ruleYearOf(rule.file.path) ?? "");
+        if (!rule.valid || rule.file.data.due !== undefined) continue;
         findings.error(
           `due.rule "${data.due.rule}" is not a deadline rule in ${rule.file.data.tax_year}: ${rule.file.path} has no due expression`,
+          at(taskFile, ["due", "rule"]),
+        );
+      }
+      for (const year of [...years].sort()) {
+        findings.warning(
+          `due.rule "${data.due.rule}" has no version for ${year}: ${id}'s instances of ${year} get no due date until it does`,
           at(taskFile, ["due", "rule"]),
         );
       }

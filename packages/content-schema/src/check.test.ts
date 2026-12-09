@@ -834,4 +834,25 @@ describe("rules, their expressions and their fixtures (#5)", () => {
       ),
     );
   });
+
+  it("a tax year with rules but no version of a task's deadline rule is a warning", () => {
+    const root = fixtureCopy();
+    const rule = readFileSync(join(root, RULE), "utf8");
+    mkdirSync(join(root, "content/zz/rules/2027"));
+    writeFileSync(
+      join(root, "content/zz/rules/2027/other.yaml"),
+      rule.replace("tax_year: 2026", "tax_year: 2027").replace("zz.ss-independent", "zz.other"),
+    );
+    writeFileSync(
+      join(root, "content/zz/rules/2026/sample-task-due.yaml"),
+      'id: zz.sample-task.due\ncountry: zz\ntax_year: 2026\ndue: { "var": "event.date" }\n',
+    );
+    const result = checkContent(root);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining(
+        `${TASK}/task.yaml:11: due.rule "zz.sample-task.due" has no version for 2027: zz.sample-task's instances of 2027 get no due date until it does`,
+      ),
+    );
+    expect(warningsOf(result).join("\n")).not.toContain("has no version for 2026");
+  });
 });

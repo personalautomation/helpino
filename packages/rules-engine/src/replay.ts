@@ -50,8 +50,8 @@ export interface TaskInstance {
   id: string;
   task: string;
   /**
-   * The event id (or `#<index>` in the events' replay order, for one without an id), the
-   * period key, or `<rule>/<alert>/<year>`.
+   * The event id (or `#<hash of its content>` for one without an id), the period key, or
+   * `<rule>/<alert>/<year>`.
    */
   key: string;
   due: string | null;
@@ -158,18 +158,29 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     .sort()
     .map((id) => content.tasks[id]?.task as TaskDef);
 
-  // 1. Events in a total order: by date, then id, then content. So the input order never
-  // shows, not even in the `#<index>` key of an event without an id.
+  // 1. Events in a total order: by date, then id, then content, so the input order never shows.
+  // An event without an id is keyed by its content (`#<hash>`, `~2` for an identical second
+  // one), so adding another event never renames it. Ids are unique and never start with `#`.
   const applied: Applied[] = [];
-  [...events].sort(compareEvents).forEach((raw, index) => {
-    const key = raw.id ?? `#${index}`;
+  const keys = new Set<string>();
+  const ordered = events.map((raw) => ({ raw, ...eventOrder(raw) }));
+  ordered.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  for (const { raw, content: fields } of ordered) {
+    if (raw.id !== undefined && (raw.id.startsWith("#") || keys.has(raw.id))) {
+      const why = keys.has(raw.id) ? "is used by another event" : "starts with #";
+      notice("invalid_event", `event ${raw.id}: the id ${why}; it is left out`);
+      continue;
+    }
+    let key = raw.id ?? `#${hash(fields)}`;
+    for (let n = 2; keys.has(key); n++) key = `#${hash(fields)}~${n}`;
+    keys.add(key);
     const type = content.events[raw.type];
     if (!type) {
       notice(
         "unknown_event_type",
         `event ${key}: "${raw.type}" is not an event type of this country`,
       );
-      return;
+      continue;
     }
     const date = parseDate(raw.date);
     const event: LedgerEvent = { ...raw };
@@ -186,10 +197,10 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
         ? `date ${JSON.stringify(raw.date)} is not an ISO date`
         : `missing ${missing.join(", ")}`;
       notice("invalid_event", `event ${key}: ${what}; it is left out`);
-      return;
+      continue;
     }
     applied.push({ event, date, key });
-  });
+  }
 
   for (const { event, date, key } of applied) {
     // 2. Ledgers, with the rules of the event's own tax year.
@@ -325,16 +336,18 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   return { ledgers: sortLedgers(ledgers), tasks, alerts, notices };
 }
 
-/** Events by date, then id (those without one last), then content. */
-function compareEvents(a: LedgerEvent, b: LedgerEvent): number {
-  const [x, y] = [eventOrder(a), eventOrder(b)];
-  return x < y ? -1 : x > y ? 1 : 0;
+/** An event's place in the replay order (date, then id, those without one last, then content). */
+function eventOrder(event: LedgerEvent): { order: string; content: string } {
+  const content = JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const id = event.id === undefined ? "1" : `0${event.id}`;
+  return { order: [String(event.date), id, content].join("\u0000"), content };
 }
 
-function eventOrder(event: LedgerEvent): string {
-  const id = event.id === undefined ? "1" : `0${event.id}`;
-  const content = JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
-  return [String(event.date), id, content].join("\u0000");
+/** FNV-1a, 32 bits, as 8 hex digits: a short stable name for an event's content. */
+function hash(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
 }
 
 function compareDue(a: string | null, b: string | null): number {
