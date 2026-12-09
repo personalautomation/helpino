@@ -138,6 +138,10 @@ describe("Helpino operations", () => {
     expect(roundTo(1e-7, 2)).toBe(0);
     expect(roundTo(-0.07 + 0.1 * 0.7, 2)).toBe(0);
     expect(roundTo(1.5e-7, 7)).toBe(2e-7);
+    expect(roundTo(1.005e-7, 9)).toBe(1.01e-7);
+    expect(roundTo(1.5, 400)).toBe(1.5);
+    expect(roundTo(12345.678, 305)).toBe(12345.678);
+    expect(roundTo(1e-7, 400)).toBe(1e-7);
     expect(roundTo(Number.NaN, 2)).toBeNaN();
   });
 

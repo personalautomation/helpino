@@ -242,20 +242,28 @@ describe("replay", () => {
     expect(invoiceIds([late, { ...late }])).toEqual([alone, `${alone}~2`]);
   });
 
-  it("leaves out an event whose id is taken or starts with #", () => {
+  it("leaves out an event whose id is taken, not text, or looks like a generated key", () => {
     const result = replay({
       ...base,
       events: [
+        { id: "x", type: "gift", date: "2026-01-01" }, // left out: does not take "x"
         { id: "x", type: "paid", date: "2026-02-01", amount: 1 },
         { id: "x", type: "paid", date: "2026-02-02", amount: 2 },
-        { id: "#0", type: "paid", date: "2026-02-03", amount: 3 },
+        { id: "#0", type: "paid", date: "2026-02-03", amount: 4 },
+        { id: "zz.income/2026-Q1", type: "paid", date: "2026-02-04", amount: 8 },
+        { id: 7, type: "paid", date: "2026-02-05", amount: 16 } as unknown as LedgerEvent,
+        { id: null, type: "paid", date: "2026-02-06", amount: 32 } as unknown as LedgerEvent,
       ],
     });
     expect(result.notices.map((notice) => notice.message)).toEqual([
-      "event x: the id is used by another event; it is left out",
-      "event #0: the id starts with #; it is left out",
+      'event x: "gift" is not an event type of this country',
+      'event "x": the id is used by another event; it is left out',
+      'event "#0": the id starts with # or holds a /; it is left out',
+      'event "zz.income/2026-Q1": the id starts with # or holds a /; it is left out',
+      "event 7: the id is not text; it is left out",
     ]);
-    expect(result.ledgers["income"]).toEqual({ "2026-Q1": 1 });
+    // A null id counts as none: that payment is kept, under a content key.
+    expect(result.ledgers["income"]).toEqual({ "2026-Q1": 33 });
   });
 
   it("turns an expression that fails into a notice, not a crash", () => {

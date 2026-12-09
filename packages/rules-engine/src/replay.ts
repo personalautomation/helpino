@@ -159,21 +159,32 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     .map((id) => content.tasks[id]?.task as TaskDef);
 
   // 1. Events in a total order: by date, then id, then content, so the input order never shows.
-  // An event without an id is keyed by its content (`#<hash>`, `~2` for an identical second
-  // one), so adding another event never renames it. Ids are unique and never start with `#`.
+  // An event without an id (or with a null one) is keyed by its content (`#<hash>`, `~2` for an
+  // identical second one), so adding another event never renames it. An id is text, used by
+  // one accepted event only, and never starts with `#` or holds a `/`, so an event's task
+  // never shares an id with a scheduled or an alert-created one (`<task>@<rule>/…`).
   const applied: Applied[] = [];
   const keys = new Set<string>();
   const ordered = events.map((raw) => ({ raw, ...eventOrder(raw) }));
   ordered.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
   for (const { raw, content: fields } of ordered) {
-    if (raw.id !== undefined && (raw.id.startsWith("#") || keys.has(raw.id))) {
-      const why = keys.has(raw.id) ? "is used by another event" : "starts with #";
-      notice("invalid_event", `event ${raw.id}: the id ${why}; it is left out`);
+    const id: unknown = raw.id ?? undefined;
+    const bad =
+      id === undefined
+        ? undefined
+        : typeof id !== "string" || id === ""
+          ? "is not text"
+          : id.startsWith("#") || id.includes("/")
+            ? "starts with # or holds a /"
+            : keys.has(id)
+              ? "is used by another event"
+              : undefined;
+    if (bad !== undefined) {
+      notice("invalid_event", `event ${JSON.stringify(id)}: the id ${bad}; it is left out`);
       continue;
     }
-    let key = raw.id ?? `#${hash(fields)}`;
+    let key = typeof id === "string" ? id : `#${hash(fields)}`;
     for (let n = 2; keys.has(key); n++) key = `#${hash(fields)}~${n}`;
-    keys.add(key);
     const type = content.events[raw.type];
     if (!type) {
       notice(
@@ -199,6 +210,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
       notice("invalid_event", `event ${key}: ${what}; it is left out`);
       continue;
     }
+    keys.add(key); // only an accepted event takes its key: a broken one never blocks another
     applied.push({ event, date, key });
   }
 
@@ -339,7 +351,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
 /** An event's place in the replay order (date, then id, those without one last, then content). */
 function eventOrder(event: LedgerEvent): { order: string; content: string } {
   const content = JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
-  const id = event.id === undefined ? "1" : `0${event.id}`;
+  const id = typeof event.id === "string" ? `0${event.id}` : "1";
   return { order: [String(event.date), id, content].join("\u0000"), content };
 }
 

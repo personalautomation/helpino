@@ -68,20 +68,19 @@ const num = (value: unknown): number => Number(value);
 
 /**
  * Rounds half away from zero at `digits` decimals, without binary drift
- * (1.005 → 1.01); negative digits round to tens, hundreds (1234, -2 → 1200).
- * NaN and Infinity come back as they are, never as 0.
+ * (1.005 → 1.01, 1.005e-7 at 9 → 1.01e-7); negative digits round to tens,
+ * hundreds (1234, -2 → 1200). NaN and Infinity come back as they are, never
+ * as 0, and so does a value the shift by `digits` would overflow.
  */
 export function roundTo(value: number, digits = 0): number {
   if (!Number.isFinite(value)) return value;
-  const sign = value < 0 ? -1 : 1;
-  const abs = Math.abs(value);
-  // JavaScript writes values from 1e21 and below 1e-6 in exponent form, which the string shift
-  // cannot take: the big ones have no decimals, the tiny ones round by plain arithmetic
-  // (float dust → 0).
-  if (abs >= 1e21) return value;
-  if (String(abs).includes("e")) return sign * (Math.round(abs * 10 ** digits) / 10 ** digits) || 0;
-  const shifted = Number(`${abs}e${digits}`);
-  return sign * Number(`${Math.round(shifted)}e${-digits}`) || 0;
+  // Shift the decimal exponent of the shortest decimal form, never multiply by 10^digits.
+  const shift = (x: number, by: number) => {
+    const [mantissa = "", exponent = ""] = x.toExponential().split("e");
+    return Number(`${mantissa}e${Number(exponent) + by}`);
+  };
+  const rounded = shift(Math.round(shift(Math.abs(value), digits)), -digits);
+  return Number.isFinite(rounded) ? Math.sign(value) * rounded || 0 : value;
 }
 
 /** An ISO date argument; null passes through (a profile answer not given yet). */
