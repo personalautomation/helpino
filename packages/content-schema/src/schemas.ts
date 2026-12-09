@@ -8,12 +8,13 @@ import event from "../schemas/event.json" with { type: "json" };
 import glossaryTerms from "../schemas/glossary-terms.json" with { type: "json" };
 import instruction from "../schemas/instruction.json" with { type: "json" };
 import rule from "../schemas/rule.json" with { type: "json" };
+import ruleTest from "../schemas/rule-test.json" with { type: "json" };
 import strings from "../schemas/strings.json" with { type: "json" };
 import task from "../schemas/task.json" with { type: "json" };
 
 // Imported, not read from disk: the web app bundles the pipeline to run it at
 // build time, and a bundled module has no folder of its own to read schemas from.
-const SCHEMAS = [country, defs, event, glossaryTerms, instruction, rule, strings, task];
+const SCHEMAS = [country, defs, event, glossaryTerms, instruction, rule, ruleTest, strings, task];
 
 export const SCHEMA_KINDS = [
   "country",
@@ -23,6 +24,7 @@ export const SCHEMA_KINDS = [
   "glossary-terms",
   "event",
   "rule",
+  "rule-test",
 ] as const;
 
 export type SchemaKind = (typeof SCHEMA_KINDS)[number];

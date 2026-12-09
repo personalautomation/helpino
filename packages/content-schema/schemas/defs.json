@@ -75,7 +75,7 @@
       "items": { "$ref": "#/$defs/slug" }
     },
     "jsonLogic": {
-      "description": "A JsonLogic expression. Opaque in M1: the rules engine (M2) checks it."
+      "description": "A JsonLogic expression (docs/rules-format.md §4); content:check checks it with the rules engine."
     }
   }
 }

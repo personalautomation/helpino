@@ -1,9 +1,17 @@
 // Shapes of content files once they pass their JSON Schema (../schemas). The
 // schemas are the contract; these types only let the cross-file checks read
-// the data without casts at every step.
+// the data without casts at every step. Rules, tasks and event fields share
+// their shape with the rules engine, which reads them.
 
-/** A JsonLogic expression. Opaque until the rules engine (M2). */
-export type JsonLogic = unknown;
+import type {
+  EventFieldDef,
+  JsonLogic,
+  PublicHolidays,
+  RuleDef,
+  TaskDef,
+} from "@helpino/rules-engine";
+
+export type { JsonLogic };
 
 export interface Source {
   id: string;
@@ -19,18 +27,15 @@ export interface CountryFile {
   default_locale: string;
   locales: string[];
   portals: Record<string, { name: string; url: string }>;
+  public_holidays?: PublicHolidays & { sources: Source[] };
 }
 
-export interface TaskFile {
-  id: string;
+export interface TaskFile extends TaskDef {
   country: string;
   version: number;
   status: "unverified" | "verified" | "deprecated";
   verified_on: string | null;
   verified_by: string[];
-  applies_when?: JsonLogic;
-  trigger?: { event: string; when?: JsonLogic };
-  due?: { rule: string };
   states: { id: string; terminal?: boolean }[];
   actions: { id: string; opens?: "instruction"; sets?: string; remember?: boolean }[];
   reminders?: Record<string, unknown>[];
@@ -89,28 +94,27 @@ export interface GlossaryFile {
   terms: Record<string, { official: string; source: string; example?: string }>;
 }
 
-export interface EventField {
-  type: "date" | "money" | "enum" | "boolean" | "string" | "number";
-  required?: boolean;
-  default?: string | number | boolean;
-  values?: string[];
-  currency?: string;
-}
+export type EventField = EventFieldDef;
 
 export interface EventFile {
   id: string;
   fields: Record<string, EventField>;
 }
 
-export interface RuleFile {
-  id: string;
-  country: string;
-  tax_year: number;
-  status: string;
+export interface RuleFile extends RuleDef {
   sources?: Source[];
-  params?: Record<string, { value: unknown; source: string }>;
-  applies_when?: JsonLogic;
-  on_event?: { event: string; when?: JsonLogic; update: unknown }[];
-  schedules?: { task: string; every: string }[];
-  alerts?: { id: string; when: JsonLogic; creates_task?: string }[];
+}
+
+/** One case of a rule's fixture file (`<rule>.test.yaml`), see docs/rules-format.md §6. */
+export interface RuleTestCase {
+  name: string;
+  today: string;
+  profile?: Record<string, unknown>;
+  events: { type: string; date: string; [field: string]: unknown }[];
+  expect: {
+    ledgers?: Record<string, Record<string, number>>;
+    tasks?: Record<string, Record<string, unknown>[]>;
+    alerts?: string[];
+    notices?: string[];
+  };
 }

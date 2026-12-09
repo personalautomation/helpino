@@ -32,6 +32,24 @@
           "url": { "$ref": "defs.json#/$defs/url" }
         }
       }
+    },
+    "public_holidays": {
+      "description": "National public holidays by year, for add_business_days.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sources", "dates"],
+      "properties": {
+        "sources": { "$ref": "defs.json#/$defs/sources" },
+        "dates": {
+          "type": "object",
+          "propertyNames": { "pattern": "^\\d{4}$" },
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "defs.json#/$defs/date" }
+          }
+        }
+      }
     }
   }
 }

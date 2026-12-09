@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://helpino.invalid/schemas/rule.json",
-  "title": "content/<country>/rules/<year>/<rule>.yaml. Expressions stay opaque until M2.",
+  "title": "content/<country>/rules/<year>/<rule>.yaml. content:check also checks every expression with the rules engine.",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "country", "tax_year", "status"],
@@ -83,6 +83,10 @@
           "creates_task": { "$ref": "defs.json#/$defs/taskId" }
         }
       }
+    },
+    "due": {
+      "description": "A deadline rule: the ISO date a task naming this rule in `due.rule` is due, from the task's event.",
+      "$ref": "defs.json#/$defs/jsonLogic"
     }
   },
   "$defs": {
