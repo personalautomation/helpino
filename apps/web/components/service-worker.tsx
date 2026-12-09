@@ -34,8 +34,9 @@ export function ServiceWorker() {
       registration?.active?.postMessage({ noteStartLocale: startInputs() });
     };
     // Tells the worker active now, not one found earlier (a deploy while the tab stays open
-    // replaces it), and never waits for one: only with no active worker at all (none
-    // registered yet, or service workers refused) is nothing sent; nothing is left pending.
+    // replaces it), and never waits for one: nothing is sent while the page is hidden (the
+    // next showing tells it) or with no active worker at all (none registered yet, or service
+    // workers refused); nothing is left pending.
     const note = () =>
       void navigator.serviceWorker
         .getRegistration()
