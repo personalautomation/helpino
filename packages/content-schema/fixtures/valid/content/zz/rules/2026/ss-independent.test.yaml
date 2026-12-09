@@ -1,0 +1,13 @@
+- name: a payment adds to its quarter's income and pre-fills the quarter's task
+  today: 2026-05-15
+  profile: { independent_activity: true }
+  events:
+    - { id: p1, type: payment_received, date: 2026-02-03, amount: 1000 }
+  expect:
+    ledgers:
+      ss_income_services: { 2026-Q1: 1000 }
+    tasks:
+      zz.sample-task:
+        - { key: p1, due: null }
+        - { key: 2026-Q1, due: 2026-04-30 }
+        - { key: 2026-Q2, due: 2026-07-31 }

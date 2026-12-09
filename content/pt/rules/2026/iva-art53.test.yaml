@@ -1,0 +1,72 @@
+# Fixture cases of pt.iva-art53: replayed by `pnpm content:check`.
+- name: below 80% of the threshold, no alert
+  today: 2026-06-30
+  profile: { iva_regime: art53 }
+  events:
+    - { type: payment_received, date: 2026-03-01, amount: 11999.99 }
+  expect:
+    ledgers:
+      iva_turnover_pt: { "2026": 11999.99 }
+    alerts: []
+
+- name: from 12,000 € (80% of the threshold) the "approaching" alert, whatever the category
+  today: 2026-06-30
+  profile: { iva_regime: art53 }
+  events:
+    - { type: payment_received, date: 2026-03-01, amount: 7000, category: services }
+    - { type: payment_received, date: 2026-05-02, amount: 5000, category: rent }
+  expect:
+    ledgers:
+      iva_turnover_pt: { "2026": 12000 }
+    alerts: [approaching-threshold]
+
+- name: exactly at the threshold is still only "approaching"
+  today: 2026-09-01
+  profile: { iva_regime: art53 }
+  events:
+    - { type: payment_received, date: 2026-08-01, amount: 15000 }
+  expect:
+    alerts: [approaching-threshold]
+    tasks:
+      pt.iva-leave-exemption: []
+
+- name: above 15,000 € the "threshold passed" alert and its task
+  today: 2026-09-01
+  profile: { iva_regime: art53 }
+  events:
+    - { type: payment_received, date: 2026-08-01, amount: 15000 }
+    - { type: payment_received, date: 2026-08-20, amount: 0.01 }
+  expect:
+    alerts: [threshold-passed]
+    tasks:
+      pt.iva-leave-exemption:
+        - { key: pt.iva-art53/threshold-passed/2026, due: null }
+
+- name: exactly at 18,750 € the exemption has not ended at once yet
+  today: 2026-11-01
+  profile: { iva_regime: art53 }
+  events:
+    - { type: payment_received, date: 2026-10-01, amount: 18750 }
+  expect:
+    alerts: [threshold-passed]
+
+- name: above 18,750 € the "immediate exit" alert as well
+  today: 2026-11-01
+  profile: { iva_regime: art53 }
+  events:
+    - { type: payment_received, date: 2026-10-01, amount: 18750.01 }
+  expect:
+    alerts: [threshold-passed, immediate-exit]
+    tasks:
+      pt.iva-leave-exemption:
+        - { key: pt.iva-art53/threshold-passed/2026, due: null }
+
+- name: someone in the normal VAT regime gets no turnover and no alerts
+  today: 2026-11-01
+  profile: { iva_regime: normal }
+  events:
+    - { type: payment_received, date: 2026-10-01, amount: 20000 }
+  expect:
+    ledgers:
+      iva_turnover_pt: {}
+    alerts: []

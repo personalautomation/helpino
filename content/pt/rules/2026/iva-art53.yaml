@@ -1,0 +1,43 @@
+# IVA exemption for small turnover (CIVA art. 53), 2026. [VERIFY] every number (#20).
+id: pt.iva-art53
+country: pt
+tax_year: 2026
+status: unverified
+sources:
+  - id: civa-art53
+    url: https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/codigo-do-iva-indice.aspx # [VERIFY] article 53
+    checked_on: null
+
+params:
+  threshold_eur: { value: 15000, source: civa-art53 } # [VERIFY]
+  immediate_exit_eur: { value: 18750, source: civa-art53 } # [VERIFY] threshold + 25 %
+
+applies_when:
+  "==": [{ "var": "profile.iva_regime" }, "art53"]
+
+on_event:
+  # Every payment counts towards the yearly turnover. [VERIFY] whether rent,
+  # exempt operations or services to clients abroad count (#20).
+  - event: payment_received
+    update:
+      ledger: iva_turnover_pt
+      key: { "year": [{ "var": "event.date" }] }
+      add: { "var": "event.amount" }
+
+alerts:
+  # From 80 % of the threshold up to the threshold itself.
+  - id: approaching-threshold
+    when:
+      "<=":
+        - { "*": [{ "var": "params.threshold_eur" }, 0.8] }
+        - { "ledger": ["iva_turnover_pt", "current_year"] }
+        - { "var": "params.threshold_eur" }
+  - id: threshold-passed
+    when:
+      ">": [{ "ledger": ["iva_turnover_pt", "current_year"] }, { "var": "params.threshold_eur" }]
+    creates_task: pt.iva-leave-exemption # [VERIFY] written in M7 (#16)
+  # Above it the exemption ends at once, not at the end of the year. [VERIFY]
+  - id: immediate-exit
+    when:
+      ">":
+        [{ "ledger": ["iva_turnover_pt", "current_year"] }, { "var": "params.immediate_exit_eur" }]

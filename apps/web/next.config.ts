@@ -36,7 +36,7 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript sources.
-  transpilePackages: ["@helpino/content-schema", "@helpino/ui"],
+  transpilePackages: ["@helpino/content-schema", "@helpino/rules-engine", "@helpino/ui"],
   devIndicators: false,
   // Unknown URLs outside a locale (`/foo/bar/baz/qux`) get a page of their own:
   // the root layout sits under `[locale]`, so there is no layout to compose one from.

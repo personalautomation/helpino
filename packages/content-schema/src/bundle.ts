@@ -13,8 +13,6 @@ export const BUILD_DIR = "build/content";
  * that passed `content:check`. Media paths are relative to `content/`.
  */
 export function buildCountryBundle(country: CountryContent): Record<string, unknown> {
-  const data = <T>(loaded: Loaded<T> | undefined): T | undefined =>
-    loaded?.valid ? loaded.file.data : undefined;
   const countryFile = data(country.country);
   const glossary = data(country.glossary);
 
@@ -22,24 +20,9 @@ export function buildCountryBundle(country: CountryContent): Record<string, unkn
   for (const task of country.tasks) {
     const taskFile = data(task.task);
     const instruction = data(task.instruction);
-    const english = data(task.strings.get(SOURCE_LOCALE));
-    if (!taskFile || !instruction || !english) continue;
-    const strings: Record<string, StringsFile> = {};
-    const translation: Record<string, unknown> = {};
-    for (const [locale, loaded] of task.strings) {
-      const text = data(loaded);
-      if (!text) continue;
-      strings[locale] = withoutMeta(text);
-      if (locale === SOURCE_LOCALE) continue;
-      const meta = text["_meta"] as TranslationMeta | undefined;
-      const state = classifyTranslation(english, text);
-      translation[locale] = {
-        status: meta?.status ?? "machine",
-        reviewed_by: meta?.reviewed_by ?? [],
-        stale: state.stale,
-        missing: state.missing,
-      };
-    }
+    const localized = localize(task.strings);
+    if (!taskFile || !instruction || !localized) continue;
+    const { strings, translation } = localized;
     tasks[taskFile.id] = {
       task: taskFile,
       instruction: withMediaPaths(instruction, task.dir),
@@ -72,6 +55,16 @@ export function buildCountryBundle(country: CountryContent): Record<string, unkn
     const rule = data(loaded);
     if (rule) (rules[rule.tax_year] ??= {})[rule.id] = rule;
   }
+  // Alert texts and their translation state by tax year, then locale, as for tasks: replay
+  // names an alert by rule id and alert id.
+  const ruleStrings: Record<string, Record<string, StringsFile>> = {};
+  const ruleTranslation: Record<string, Record<string, unknown>> = {};
+  for (const [year, locales] of country.ruleStrings) {
+    const localized = localize(locales);
+    if (!localized) continue;
+    ruleStrings[year] = localized.strings;
+    ruleTranslation[year] = localized.translation;
+  }
 
   return {
     schema_version: countryFile?.schema_version,
@@ -80,6 +73,8 @@ export function buildCountryBundle(country: CountryContent): Record<string, unkn
     events,
     tasks,
     rules,
+    rule_strings: ruleStrings,
+    rule_translation: ruleTranslation,
   };
 }
 
@@ -97,6 +92,40 @@ export function writeBundles(content: Content): string[] {
     writeFileSync(join(content.root, path), stableJson(buildCountryBundle(country)));
     return path;
   });
+}
+
+/**
+ * Every locale's texts without metadata, and each translation's state against English: its
+ * `status`, `reviewed_by`, and the keys that are `stale` or `missing`, for the app's fallback.
+ * Undefined when there is no valid English.
+ */
+function localize(
+  locales: Map<string, Loaded<StringsFile>>,
+): { strings: Record<string, StringsFile>; translation: Record<string, unknown> } | undefined {
+  const english = data(locales.get(SOURCE_LOCALE));
+  if (!english) return undefined;
+  const strings: Record<string, StringsFile> = {};
+  const translation: Record<string, unknown> = {};
+  for (const [locale, loaded] of locales) {
+    const translated = data(loaded);
+    if (!translated) continue;
+    strings[locale] = withoutMeta(translated);
+    if (locale === SOURCE_LOCALE) continue;
+    const meta = translated["_meta"] as TranslationMeta | undefined;
+    const state = classifyTranslation(english, translated);
+    translation[locale] = {
+      status: meta?.status ?? "machine",
+      reviewed_by: meta?.reviewed_by ?? [],
+      stale: state.stale,
+      missing: state.missing,
+    };
+  }
+  return { strings, translation };
+}
+
+/** A file's data when it is valid. */
+function data<T>(loaded: Loaded<T> | undefined): T | undefined {
+  return loaded?.valid ? loaded.file.data : undefined;
 }
 
 function withoutMeta(strings: StringsFile): StringsFile {

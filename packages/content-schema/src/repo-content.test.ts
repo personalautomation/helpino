@@ -16,13 +16,24 @@ const pt = () => {
 };
 
 describe("the repository's content", () => {
-  it("passes, warning about the missing deadline rule and the placeholder screenshots (AC1)", () => {
+  it("passes with every rule fixture replayed, warning about tasks still to write and the placeholder screenshots (AC1)", () => {
     const result = checkContent(REPO_ROOT);
     expect(result.findings.errors.map(formatFinding)).toEqual([]);
     expect(result.summary.countries).toContain("pt");
     expect(result.summary.tasks).toBeGreaterThanOrEqual(1);
+    expect(result.summary.rules).toBeGreaterThanOrEqual(3);
+    expect(result.summary.fixtureCases).toBeGreaterThanOrEqual(18);
     const warnings = result.findings.warnings.map(formatFinding).join("\n");
-    expect(warnings).toContain('due.rule "pt.fatura-recibo.due" does not resolve');
+    // The deadline rule of the fatura-recibo task exists now (#5).
+    expect(warnings).not.toContain("pt.fatura-recibo.due");
+    // Tasks the 2026 rules schedule arrive in M7 (#16): warnings, not errors (AC10 of #5).
+    for (const task of [
+      "pt.ss-quarterly-declaration",
+      "pt.ss-monthly-payment",
+      "pt.iva-leave-exemption",
+    ]) {
+      expect(warnings).toMatch(new RegExp(`"${task}".* does not resolve to a task yet`));
+    }
     expect(warnings).toMatch(/\d+ placeholder screenshot\(s\)/);
   });
 
@@ -38,7 +49,7 @@ describe("the repository's content", () => {
     }
   });
 
-  it("builds into a bundle with the fatura-recibo task, its English texts, the glossary and the event (AC6)", () => {
+  it("builds into a bundle with the fatura-recibo task, its English texts, the glossary, the event and the alert texts (AC6)", () => {
     const bundle = buildCountryBundle(pt()) as {
       tasks: Record<
         string,
@@ -46,6 +57,7 @@ describe("the repository's content", () => {
       >;
       glossary: { terms: object; explanations: { en: object } };
       events: Record<string, unknown>;
+      rule_strings: Record<string, Record<string, { pt: Record<string, { alerts: object }> }>>;
     };
     const task = bundle.tasks["pt.fatura-recibo"];
     expect(task?.instruction.steps.map((step) => step.id)).toContain("open-portal");
@@ -53,6 +65,10 @@ describe("the repository's content", () => {
     expect(Object.keys(bundle.glossary.terms)).toContain("fatura-recibo");
     expect(Object.keys(bundle.glossary.explanations.en)).toContain("fatura-recibo");
     expect(bundle.events).toHaveProperty("payment_received");
+    expect(bundle.rule_strings["2026"]?.["en"]?.pt["iva-art53"]?.alerts).toHaveProperty(
+      "threshold-passed",
+      { title: expect.any(String), body: expect.any(String) },
+    );
   });
 
   it("has an unverified English fatura-recibo draft with Portuguese labels and checkpoints (AC7)", () => {

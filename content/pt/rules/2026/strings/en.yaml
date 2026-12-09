@@ -1,0 +1,18 @@
+pt:
+  iva-art53:
+    alerts:
+      approaching-threshold:
+        title: You are getting close to the VAT exemption limit
+        body: >-
+          What you earned this year is over 80% of the limit for not charging VAT (IVA). If you go
+          over the limit, you will have to start charging VAT. Keep an eye on your next payments.
+      threshold-passed:
+        title: You went over the VAT exemption limit
+        body: >-
+          What you earned this year is over the limit for not charging VAT (IVA). You need to tell
+          the tax office and start charging VAT. We added a task to guide you.
+      immediate-exit:
+        title: You must start charging VAT now
+        body: >-
+          What you earned this year is far over the limit for not charging VAT (IVA). The exemption
+          ends straight away, not at the end of the year. Do the VAT task as soon as you can.

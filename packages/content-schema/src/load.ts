@@ -9,6 +9,7 @@ import type {
   GlossaryFile,
   InstructionFile,
   RuleFile,
+  RuleTestCase,
   StringsFile,
   TaskFile,
 } from "./types.ts";
@@ -46,8 +47,10 @@ export interface CountryContent {
   eventStrings: Map<string, Loaded<StringsFile>>;
   tasks: TaskContent[];
   rules: Loaded<RuleFile>[];
-  /** Rule-folder strings. Checked against their schema only, until M2. */
-  ruleStrings: Loaded<StringsFile>[];
+  /** Fixture files, `rules/<year>/<rule>.test.yaml`, each next to its rule. */
+  ruleTests: Loaded<RuleTestCase[]>[];
+  /** Rule strings (alert texts) by tax year, then locale. */
+  ruleStrings: Map<string, Map<string, Loaded<StringsFile>>>;
 }
 
 export interface Content {
@@ -93,7 +96,8 @@ export function loadContent(root: string, findings: Findings): Content {
       eventStrings: new Map(),
       tasks: [],
       rules: [],
-      ruleStrings: [],
+      ruleTests: [],
+      ruleStrings: new Map(),
     };
     countries.push(country);
 
@@ -149,14 +153,18 @@ export function loadContent(root: string, findings: Findings): Content {
           }
           for (const entry of list(yearDir)) {
             const file = join(yearDir, entry);
-            // Rule fixture tests belong to the rules engine (M2).
-            if (entry.endsWith(".test.yaml")) continue;
-            if (entry === "strings" && isDir(file)) {
+            if (entry.endsWith(".test.yaml") && !isDir(file)) {
+              country.ruleTests.push(load(file, "rule-test"));
+            } else if (entry === "strings" && isDir(file)) {
               const strings = new Map<string, Loaded<StringsFile>>();
               loadStrings(file, strings);
-              country.ruleStrings.push(...strings.values());
-            } else if (YAML.test(entry) && !isDir(file)) country.rules.push(load(file, "rule"));
-            else unknown(file);
+              country.ruleStrings.set(year, strings);
+            } else if (entry.endsWith(".yaml") && !isDir(file)) {
+              country.rules.push(load(file, "rule"));
+            } else if (YAML.test(entry) && !isDir(file)) {
+              // Only `.yaml`: a fixture file is found by its rule's name (`<rule>.test.yaml`).
+              findings.error("rule and fixture files end in .yaml, not .yml", { file: rel(file) });
+            } else unknown(file);
           }
         }
       } else unknown(path);

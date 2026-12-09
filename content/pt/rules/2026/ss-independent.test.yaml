@@ -1,0 +1,124 @@
+# Fixture cases of pt.ss-independent: replayed by `pnpm content:check`.
+- name: a services payment adds its gross and 70% of it to the quarter, pre-filling the declaration due 30 April
+  today: 2026-05-15
+  profile: { independent_activity: true, activity_start: 2025-01-10 }
+  events:
+    - { id: pay-1, type: payment_received, date: 2026-02-03, amount: 1000, category: services }
+  expect:
+    ledgers:
+      ss_income_services: { 2026-Q1: 1000 }
+      ss_relevant_income: { 2026-Q1: 700 }
+    tasks:
+      pt.ss-quarterly-declaration:
+        - { key: 2026-Q1, due: 2026-04-30, prefill: { income_services: 1000 } }
+        - { key: 2026-Q2, due: 2026-07-31, prefill: { income_services: 0 } }
+
+- name: a payment in another category changes no Segurança Social income
+  today: 2026-05-15
+  profile: { independent_activity: true, activity_start: 2025-01-10 }
+  events:
+    - { type: payment_received, date: 2026-02-03, amount: 1000, category: goods }
+    - { type: payment_received, date: 2026-03-03, amount: 800, category: rent }
+  expect:
+    ledgers:
+      ss_income_services: {}
+      ss_relevant_income: {}
+
+- name: no monthly payment inside the first 12 months, then a 10th–20th window with the estimate
+  today: 2026-08-25
+  profile: { independent_activity: true, activity_start: 2025-06-15 }
+  events:
+    - { type: payment_received, date: 2026-02-10, amount: 1000 }
+    - { type: payment_received, date: 2026-05-05, amount: 3000 }
+  expect:
+    ledgers:
+      ss_relevant_income: { 2026-Q1: 700, 2026-Q2: 2100 }
+    tasks:
+      pt.ss-monthly-payment:
+        # July: base Q1 (declared in April) → 0.214 × 700 / 3
+        - key: 2026-07
+          due: 2026-08-20
+          window: { from: 2026-08-10, to: 2026-08-20 }
+          prefill: { estimated_amount: 49.93 }
+        # August: base Q2 (declared in July) → 0.214 × 2100 / 3
+        - key: 2026-08
+          due: 2026-09-20
+          window: { from: 2026-09-10, to: 2026-09-20 }
+          prefill: { estimated_amount: 149.8 }
+
+- name: after the first year, a month with little or no income still pays the minimum
+  today: 2026-02-12
+  profile: { independent_activity: true, activity_start: 2024-03-01 }
+  events: []
+  expect:
+    tasks:
+      pt.ss-monthly-payment:
+        - key: 2026-01
+          due: 2026-02-20
+          window: { from: 2026-02-10, to: 2026-02-20 }
+          prefill: { estimated_amount: 20 }
+        - key: 2026-02
+          due: 2026-03-20
+          window: { from: 2026-03-10, to: 2026-03-20 }
+          prefill: { estimated_amount: 20 }
+      pt.ss-quarterly-declaration:
+        - { key: 2026-Q1, due: 2026-04-30, prefill: { income_services: 0 } }
+
+- name: nothing before the activity started, neither declarations nor payments
+  today: 2026-05-20
+  profile: { independent_activity: true, activity_start: 2026-04-10 }
+  events:
+    - { type: payment_received, date: 2026-04-15, amount: 500 }
+  expect:
+    ledgers:
+      ss_income_services: { 2026-Q2: 500 }
+    tasks:
+      pt.ss-quarterly-declaration:
+        - { key: 2026-Q2, due: 2026-07-31, prefill: { income_services: 500 } }
+      pt.ss-monthly-payment: []
+
+- name: the Q4 declaration is due 31 January; a 2027 payment waits for the 2027 rules
+  today: 2027-01-10
+  profile: { independent_activity: true, activity_start: 2020-01-01 }
+  events: # out of date order on purpose: the replay sorts them
+    - { type: payment_received, date: 2027-01-05, amount: 200 }
+    - { type: payment_received, date: 2026-10-15, amount: 500 }
+  expect:
+    ledgers:
+      ss_income_services: { 2026-Q4: 500 }
+    tasks:
+      pt.ss-quarterly-declaration:
+        - { key: 2026-Q1, due: 2026-04-30, prefill: { income_services: 0 } }
+        - { key: 2026-Q2, due: 2026-07-31, prefill: { income_services: 0 } }
+        - { key: 2026-Q3, due: 2026-10-31, prefill: { income_services: 0 } }
+        - { key: 2026-Q4, due: 2027-01-31, prefill: { income_services: 500 } }
+    notices: [no_rules_for_year, missing_due_rule]
+
+- name: someone without an independent activity gets nothing from this rule
+  today: 2026-05-15
+  profile: { independent_activity: false }
+  events:
+    - { type: payment_received, date: 2026-02-03, amount: 1000 }
+  expect:
+    ledgers:
+      ss_income_services: {}
+      ss_relevant_income: {}
+    tasks:
+      pt.ss-quarterly-declaration: []
+      pt.ss-monthly-payment: []
+
+- name: with no activity start answered, neither schedule skips anything
+  today: 2026-05-15
+  profile: { independent_activity: true }
+  events: []
+  expect:
+    tasks:
+      pt.ss-quarterly-declaration:
+        - { key: 2026-Q1, due: 2026-04-30, prefill: { income_services: 0 } }
+        - { key: 2026-Q2, due: 2026-07-31, prefill: { income_services: 0 } }
+      pt.ss-monthly-payment:
+        - { key: 2026-01, due: 2026-02-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-02, due: 2026-03-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-03, due: 2026-04-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-04, due: 2026-05-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-05, due: 2026-06-20, prefill: { estimated_amount: 20 } }

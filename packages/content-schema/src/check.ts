@@ -1,5 +1,15 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import {
+  checkLogic,
+  ledgerUpdates,
+  replay,
+  type CheckScope,
+  type EngineContent,
+  type ReplayResult,
+  type Root,
+} from "@helpino/rules-engine";
+import { buildCountryBundle } from "./bundle.ts";
 import { at, Findings, type Where } from "./findings.ts";
 import { isPilotLocale, SOURCE_LOCALE } from "./index.ts";
 import {
@@ -10,12 +20,14 @@ import {
   type TaskContent,
 } from "./load.ts";
 import { renderShotList, SHOT_LIST } from "./shotlist.ts";
-import type { DataPath, YamlFile } from "./source-file.ts";
+import { formatPath, type DataPath, type YamlFile } from "./source-file.ts";
 import { classifyTranslation, flattenStrings, icuArguments, META_KEYS } from "./strings.ts";
 import {
   SCREEN_CHANGING_KINDS,
   type EventFile,
   type InstructionFile,
+  type RuleFile,
+  type RuleTestCase,
   type Screenshot,
   type StringsFile,
   type TaskFile,
@@ -82,6 +94,26 @@ const PHONE_PREFIX = new RegExp(
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
+/** The tax year of a file under `rules/<year>/`. */
+const ruleYearOf = (path: string): string | undefined => /\/rules\/(\d{4})\//.exec(path)?.[1];
+
+/** The rule file a fixture file (`<rule>.test.yaml`) belongs to. */
+const ruleOfTest = (path: string): string => path.replace(/\.test\.yaml$/, ".yaml");
+
+/** A rule handler's expressions with their paths: `when`, then each update's `key` and `add`. */
+function handlerExpressions(
+  handler: NonNullable<RuleFile["on_event"]>[number],
+  index: number,
+): [DataPath, unknown][] {
+  return [
+    [["on_event", index, "when"], handler.when],
+    ...ledgerUpdates(handler).flatMap(({ update, path }): [DataPath, unknown][] => [
+      [["on_event", index, ...path, "key"], update.key],
+      [["on_event", index, ...path, "add"], update.add],
+    ]),
+  ];
+}
+
 /** The English keys a strings file must hold (with the error if one is missing), and those it may hold. */
 interface KeySpec {
   required: Map<string, { message: string; where: Where }>;
@@ -100,6 +132,8 @@ export interface Summary {
   steps: number;
   events: number;
   rules: number;
+  /** Rule fixture cases replayed. */
+  fixtureCases: number;
   glossaryTerms: number;
   placeholders: number;
 }
@@ -120,6 +154,7 @@ export function checkContent(root: string): CheckResult {
     steps: 0,
     events: 0,
     rules: 0,
+    fixtureCases: 0,
     glossaryTerms: 0,
     placeholders: 0,
   };
@@ -136,6 +171,8 @@ class CountryChecker {
   private readonly examples = new Set<string>();
   private readonly shots = new Map<string, string>();
   private readonly ruleIds: Set<string>;
+  /** Ledgers some valid rule of the country writes: the only ones `ledger` may read. */
+  private readonly ledgers: Set<string>;
   private placeholders = 0;
 
   private readonly root: string;
@@ -159,6 +196,15 @@ class CountryChecker {
     this.ruleIds = new Set(
       country.rules.map((rule) => (rule.file.data as { id?: string } | null)?.id ?? ""),
     );
+    this.ledgers = new Set(
+      country.rules.flatMap((rule) =>
+        !rule.valid
+          ? []
+          : (rule.file.data.on_event ?? []).flatMap((handler) =>
+              ledgerUpdates(handler).map(({ update }) => update.ledger),
+            ),
+      ),
+    );
   }
 
   run(): void {
@@ -171,7 +217,10 @@ class CountryChecker {
     const verifyMarkers = this.scanText();
     // The shot list is generated from valid content only: fix the rest first.
     const prefix = `${country.dir}/`;
-    if (!findings.errors.some((error) => error.file?.startsWith(prefix))) this.checkShotList();
+    if (!findings.errors.some((error) => error.file?.startsWith(prefix))) {
+      this.checkShotList();
+      this.runRuleTests();
+    }
 
     if (this.placeholders > 0) {
       findings.warning(
@@ -350,10 +399,32 @@ class CountryChecker {
     this.checkTrigger(taskFile, data);
     if (data.due && !this.ruleIds.has(data.due.rule)) {
       findings.warning(
-        `due.rule "${data.due.rule}" does not resolve to a rule yet (rules arrive in M2)`,
+        `due.rule "${data.due.rule}" does not resolve to a rule yet: the task has no due date until it does`,
         at(taskFile, ["due", "rule"]),
       );
+    } else if (data.due) {
+      // Replay reads the version of the event's tax year, so every year's version needs `due`,
+      // and a year with rules but no version gives that year's instances no due date. A warning:
+      // a new year's rules may arrive one file at a time.
+      const years = new Set(this.country.rules.flatMap((rule) => ruleYearOf(rule.file.path) ?? []));
+      for (const rule of this.country.rules) {
+        if ((rule.file.data as { id?: string } | null)?.id !== data.due.rule) continue;
+        years.delete(ruleYearOf(rule.file.path) ?? "");
+        if (!rule.valid || rule.file.data.due !== undefined) continue;
+        findings.error(
+          `due.rule "${data.due.rule}" is not a deadline rule in ${rule.file.data.tax_year}: ${rule.file.path} has no due expression`,
+          at(taskFile, ["due", "rule"]),
+        );
+      }
+      for (const year of [...years].sort()) {
+        findings.warning(
+          `due.rule "${data.due.rule}" has no version for ${year}: ${id}'s instances of ${year} get no due date until it does`,
+          at(taskFile, ["due", "rule"]),
+        );
+      }
     }
+    this.checkExpression(taskFile, ["applies_when"], data.applies_when, this.scope());
+    this.checkExpression(taskFile, ["trigger", "when"], data.trigger?.when, this.scope("event"));
 
     const instruction = task.instruction?.valid ? task.instruction.file : undefined;
     if (!instruction) return;
@@ -444,6 +515,15 @@ class CountryChecker {
           this.checkEventVars(file, [...path, "variants", v, "when"], variant.when, event);
         });
       }
+      // Which event fields it reads is checked just above; here, the rest.
+      step.variants?.forEach((variant, v) => {
+        this.checkExpression(
+          file,
+          [...path, "variants", v, "when"],
+          variant.when,
+          this.scope("event"),
+        );
+      });
       step.branches?.forEach((branch, b) => {
         if (
           branch.goto_step !== undefined &&
@@ -692,7 +772,7 @@ class CountryChecker {
       } else {
         seen.set(key, file.path);
       }
-      const year = /\/rules\/(\d{4})\//.exec(file.path)?.[1];
+      const year = ruleYearOf(file.path);
       if (data.country !== country.id) {
         findings.error(`country "${data.country}" must be "${country.id}"`, at(file, ["country"]));
       }
@@ -722,22 +802,161 @@ class CountryChecker {
             at(file, ["on_event", index, "event"]),
           );
         } else if (event.valid) {
-          this.checkEventVars(file, ["on_event", index, "when"], handler.when, event.file.data);
+          for (const [path, logic] of handlerExpressions(handler, index)) {
+            this.checkEventVars(file, path, logic, event.file.data);
+          }
         }
       });
+      // Tasks a rule schedules may be written after it (M7): a warning, as
+      // for a task whose deadline rule does not exist yet.
       data.schedules?.forEach((schedule, index) => {
         if (!this.taskIds.has(schedule.task)) {
-          findings.error(
-            `schedule refers to unknown task "${schedule.task}"`,
+          findings.warning(
+            `schedule's task "${schedule.task}" does not resolve to a task yet (tasks arrive in M7)`,
             at(file, ["schedules", index, "task"]),
           );
         }
       });
       data.alerts?.forEach((alert, index) => {
         if (alert.creates_task !== undefined && !this.taskIds.has(alert.creates_task)) {
-          findings.error(
-            `alert "${alert.id}" creates unknown task "${alert.creates_task}"`,
+          findings.warning(
+            `alert "${alert.id}" creates task "${alert.creates_task}", which does not resolve to a task yet (tasks arrive in M7)`,
             at(file, ["alerts", index, "creates_task"]),
+          );
+        }
+      });
+      this.checkRuleExpressions(file, data);
+    }
+    this.checkRuleStrings();
+    this.checkRuleTests();
+  }
+
+  /** Every expression of a rule, with the data available where it sits (AC4 of #5). */
+  private checkRuleExpressions(file: YamlFile<RuleFile>, data: RuleFile): void {
+    const params = new Set(Object.keys(data.params ?? {}));
+    const scope = (...roots: Root[]): CheckScope => ({
+      ...this.scope("params", ...roots),
+      params,
+    });
+    const check = (path: DataPath, logic: unknown, inScope: CheckScope) =>
+      this.checkExpression(file, path, logic, inScope);
+
+    check(["applies_when"], data.applies_when, scope());
+    data.on_event?.forEach((handler, index) => {
+      for (const [path, logic] of handlerExpressions(handler, index)) {
+        check(path, logic, scope("event"));
+      }
+    });
+    data.schedules?.forEach((schedule, index) => {
+      check(["schedules", index, "due"], schedule.due, scope("period"));
+      check(["schedules", index, "skip_when"], schedule.skip_when, scope("period"));
+      for (const [name, logic] of Object.entries(schedule.prefill ?? {})) {
+        check(["schedules", index, "prefill", name], logic, scope("period"));
+      }
+    });
+    data.alerts?.forEach((alert, index) => check(["alerts", index, "when"], alert.when, scope()));
+    check(["due"], data.due, scope("event"));
+  }
+
+  /** The data an expression may read: the profile, these roots, and the country's ledgers. */
+  private scope(...roots: Root[]): CheckScope {
+    return { roots: new Set<Root>(["profile", ...roots]), ledgers: this.ledgers };
+  }
+
+  /** Reports each problem the rules engine finds in an expression, at its line. */
+  private checkExpression(file: YamlFile, path: DataPath, logic: unknown, scope: CheckScope): void {
+    if (logic === undefined) return;
+    for (const problem of checkLogic(logic, scope)) {
+      this.findings.error(
+        `${formatPath(path)}: ${problem.message}`,
+        at(file, [...path, ...problem.path]),
+      );
+    }
+  }
+
+  /** English must give every alert a title and a body; translations are compared as for tasks. */
+  private checkRuleStrings(): void {
+    const { country } = this;
+    const years = new Set([...country.ruleStrings.keys()]);
+    for (const rule of country.rules) {
+      const year = ruleYearOf(rule.file.path);
+      if (year) years.add(year);
+    }
+    for (const year of [...years].sort()) {
+      const keys: KeySpec = { required: new Map(), optional: new Set(), unchecked: [] };
+      for (const rule of country.rules) {
+        if (ruleYearOf(rule.file.path) !== year) continue;
+        const data = rule.file.data as Partial<RuleFile> | null;
+        if (!rule.valid) {
+          if (typeof data?.id === "string") keys.unchecked?.push(`${data.id}.`);
+          continue;
+        }
+        rule.file.data.alerts?.forEach((alert, index) => {
+          for (const part of ["title", "body"]) {
+            keys.required.set(`${rule.file.data.id}.alerts.${alert.id}.${part}`, {
+              message: `alert "${alert.id}" of ${rule.file.data.id} has no English ${part}`,
+              where: at(rule.file, ["alerts", index, "id"]),
+            });
+          }
+        });
+      }
+      this.checkEnglishAndTranslations(
+        country.ruleStrings.get(year) ?? new Map(),
+        `${country.dir}/rules/${year}/strings`,
+        keys,
+      );
+    }
+  }
+
+  /** Every rule has a fixture file next to it, and every fixture file a rule (AC3 of #5). */
+  private checkRuleTests(): void {
+    const { country, findings } = this;
+    const tests = new Set(country.ruleTests.map((test) => test.file.path));
+    const rules = new Set(country.rules.map((rule) => rule.file.path));
+    for (const rule of country.rules) {
+      const expected = rule.file.path.replace(/\.yaml$/, ".test.yaml");
+      if (!tests.has(expected)) {
+        findings.error(
+          `the rule has no fixture tests: add ${expected.split("/").at(-1) ?? expected} next to it (docs/rules-format.md §6)`,
+          { file: rule.file.path, line: 1 },
+        );
+      }
+    }
+    for (const test of country.ruleTests) {
+      const rule = ruleOfTest(test.file.path);
+      if (!rules.has(rule)) {
+        findings.error(`fixture file without a rule: ${rule} does not exist`, {
+          file: test.file.path,
+          line: 1,
+        });
+      }
+    }
+  }
+
+  /**
+   * Replays every fixture case with the country's whole content and compares
+   * what the case lists (AC1, AC2 of #5). Runs only on content without
+   * errors: the bundle leaves broken files out, so a replay would mislead.
+   */
+  private runRuleTests(): void {
+    const { country, findings } = this;
+    const content = buildCountryBundle(country) as unknown as EngineContent;
+    for (const test of country.ruleTests) {
+      if (!test.valid) continue;
+      const ruleId = country.rules.find((rule) => rule.file.path === ruleOfTest(test.file.path))
+        ?.file.data.id;
+      test.file.data.forEach((testCase, index) => {
+        this.summary.fixtureCases += 1;
+        const result = replay({
+          content,
+          profile: testCase.profile ?? {},
+          events: testCase.events,
+          today: testCase.today,
+        });
+        for (const mismatch of compareCase(testCase, result, ruleId)) {
+          findings.error(
+            `case "${testCase.name}": ${mismatch.message}`,
+            at(test.file, [index, ...mismatch.path]),
           );
         }
       });
@@ -980,7 +1199,8 @@ class CountryChecker {
       ...country.events.values(),
       ...country.eventStrings.values(),
       ...country.rules,
-      ...country.ruleStrings,
+      ...country.ruleTests,
+      ...[...country.ruleStrings.values()].flatMap((strings) => [...strings.values()]),
       ...country.tasks.flatMap((task) => [task.task, task.instruction, ...task.strings.values()]),
     ];
     for (const entry of loaded) if (entry) yield entry.file;
@@ -1031,4 +1251,105 @@ export function eventVariables(logic: unknown): string[] {
   };
   walk(logic);
   return found;
+}
+
+interface Mismatch {
+  /** Path inside the fixture case. */
+  path: DataPath;
+  message: string;
+}
+
+/** What a fixture case lists that the replay did not give; each listed item compared exactly. */
+function compareCase(
+  testCase: RuleTestCase,
+  result: ReplayResult,
+  ruleId: string | undefined,
+): Mismatch[] {
+  const mismatches: Mismatch[] = [];
+  const { expect } = testCase;
+  const differ = (path: DataPath, expected: unknown, actual: unknown) => {
+    for (const leaf of differences(expected, actual, [])) {
+      const where = formatPath([...path, ...leaf.path].slice(1));
+      mismatches.push({
+        path: [...path, ...leaf.path],
+        message: `${where}: expected ${show(leaf.expected)}, got ${show(leaf.actual)}`,
+      });
+    }
+  };
+
+  for (const [name, expected] of Object.entries(expect.ledgers ?? {})) {
+    differ(["expect", "ledgers", name], expected, result.ledgers[name] ?? {});
+  }
+  for (const [task, expected] of Object.entries(expect.tasks ?? {})) {
+    const actual = result.tasks.filter((instance) => instance.task === task);
+    const path = ["expect", "tasks", task];
+    if (actual.length !== expected.length) {
+      const keys = (list: { key?: unknown }[]) =>
+        list.length === 0 ? "none" : list.map((item) => String(item.key ?? "?")).join(", ");
+      mismatches.push({
+        path,
+        message: `tasks.${task}: expected ${expected.length} instance(s) (${keys(expected)}), got ${actual.length} (${keys(actual)})`,
+      });
+      continue;
+    }
+    expected.forEach((item, index) => {
+      const instance =
+        item["key"] === undefined
+          ? actual[index]
+          : actual.find((candidate) => candidate.key === item["key"]);
+      if (!instance) {
+        mismatches.push({
+          path: [...path, index],
+          message: `tasks.${task}[${index}]: no instance with key ${show(item["key"])}`,
+        });
+        return;
+      }
+      for (const [field, value] of Object.entries(item)) {
+        differ(
+          [...path, index, field],
+          value,
+          (instance as unknown as Record<string, unknown>)[field],
+        );
+      }
+    });
+  }
+  if (expect.alerts) {
+    const actual = result.alerts.filter((alert) => alert.rule === ruleId).map((a) => a.alert);
+    differ(["expect", "alerts"], [...expect.alerts].sort(), [...actual].sort());
+  }
+  const codes = result.notices.map((notice) => notice.code);
+  if (expect.notices) {
+    differ(["expect", "notices"], expect.notices, codes);
+  } else {
+    // A case that does not expect notices must not hide an expression that failed.
+    for (const notice of result.notices) {
+      if (notice.code !== "evaluation_error") continue;
+      mismatches.push({ path: [], message: `the replay could not evaluate: ${notice.message}` });
+    }
+  }
+  return mismatches;
+}
+
+interface Difference {
+  path: (string | number)[];
+  expected: unknown;
+  actual: unknown;
+}
+
+/** Leaf-by-leaf differences; objects and arrays must match exactly, key for key. */
+function differences(expected: unknown, actual: unknown, path: (string | number)[]): Difference[] {
+  const isObject = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  if (isObject(expected) && isObject(actual)) {
+    const keys = [...new Set([...Object.keys(expected), ...Object.keys(actual)])];
+    return keys.flatMap((key) => differences(expected[key], actual[key], [...path, key]));
+  }
+  if (Array.isArray(expected) && Array.isArray(actual) && expected.length === actual.length) {
+    return expected.flatMap((item, index) => differences(item, actual[index], [...path, index]));
+  }
+  return JSON.stringify(expected) === JSON.stringify(actual) ? [] : [{ path, expected, actual }];
+}
+
+function show(value: unknown): string {
+  return value === undefined ? "nothing" : JSON.stringify(value);
 }

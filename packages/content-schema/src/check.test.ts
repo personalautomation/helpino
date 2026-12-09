@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkContent, MAX_MEDIA_BYTES } from "./check.ts";
@@ -246,15 +246,6 @@ describe("references must resolve (AC4)", () => {
     expectOneError(result, 'goes to unknown task "zz.other-task"');
   });
 
-  it("an unknown task in a rule", () => {
-    const result = checkWith({
-      file: "content/zz/rules/2026/ss-independent.yaml",
-      from: "task: zz.sample-task",
-      to: "task: zz.other",
-    });
-    expectOneError(result, 'schedule refers to unknown task "zz.other"');
-  });
-
   it("an unknown step", () => {
     const result = checkWith({
       file: instruction,
@@ -285,6 +276,10 @@ describe("what the bundle would lose or ship wrongly", () => {
     const root = fixtureCopy();
     const rules = join(root, "content/zz/rules/2026");
     copyFileSync(join(rules, "ss-independent.yaml"), join(rules, "ss-independent-copy.yaml"));
+    copyFileSync(
+      join(rules, "ss-independent.test.yaml"),
+      join(rules, "ss-independent-copy.test.yaml"),
+    );
     expectOneError(
       checkContent(root),
       'rule id "zz.ss-independent" is already used for tax year 2026 by',
@@ -298,7 +293,11 @@ describe("what the bundle would lose or ship wrongly", () => {
     const text = readFileSync(join(rules, "2026/ss-independent.yaml"), "utf8");
     writeFileSync(
       join(rules, "2025/ss-independent.yaml"),
-      text.replace("tax_year: 2026", "tax_year: 2025"),
+      text.replace("tax_year: 2026", "tax_year: 2025").replace(/schedules:[\s\S]*$/, ""),
+    );
+    writeFileSync(
+      join(rules, "2025/ss-independent.test.yaml"),
+      "- name: a 2025 payment uses the 2025 version\n  today: 2025-05-15\n  profile: { independent_activity: true }\n  events: [{ type: payment_received, date: 2025-02-03, amount: 10 }]\n  expect: { ledgers: { ss_income_services: { 2025-Q1: 10 } } }\n",
     );
     expect(errorsOf(checkContent(root))).toEqual([]);
   });
@@ -626,5 +625,234 @@ describe("the shot list", () => {
     const root = fixtureCopy();
     rmSync(join(root, "content/zz/shot-list.md"));
     expectOneError(checkContent(root), "shot-list.md is missing");
+  });
+});
+
+describe("rules, their expressions and their fixtures (#5)", () => {
+  const RULE = "content/zz/rules/2026/ss-independent.yaml";
+  const FIXTURE = "content/zz/rules/2026/ss-independent.test.yaml";
+
+  it("replays every fixture case and counts them (AC1)", () => {
+    const result = checkContent(FIXTURE_ROOT);
+    expect(result.summary.fixtureCases).toBe(1);
+    expect(errorsOf(result)).toEqual([]);
+  });
+
+  it("a changed number names the case, the expected and the actual value (AC2)", () => {
+    const result = checkWith({
+      file: RULE,
+      from: 'add: { "var": "event.amount" }',
+      to: 'add: { "*": [{ "var": "event.amount" }, 0.9] }',
+    });
+    expectOneError(
+      result,
+      `${FIXTURE}:8:`,
+      "case \"a payment adds to its quarter's income and pre-fills the quarter's task\"",
+      "ledgers.ss_income_services.2026-Q1: expected 1000, got 900",
+    );
+  });
+
+  it("a fixture listing a task instance the replay does not make", () => {
+    const result = checkWith({ file: FIXTURE, from: "today: 2026-05-15", to: "today: 2026-03-15" });
+    expectOneError(
+      result,
+      `${FIXTURE}:11:`,
+      "tasks.zz.sample-task: expected 3 instance(s) (p1, 2026-Q1, 2026-Q2), got 2 (2026-Q1, p1)",
+    );
+  });
+
+  it("a rule without a fixture file (AC3)", () => {
+    const root = fixtureCopy();
+    rmSync(join(root, FIXTURE));
+    expectOneError(checkContent(root), `${RULE}:1:`, "add ss-independent.test.yaml next to it");
+  });
+
+  it("a fixture file without a rule", () => {
+    const root = fixtureCopy();
+    copyFileSync(join(root, FIXTURE), join(root, "content/zz/rules/2026/other.test.yaml"));
+    expectOneError(checkContent(root), "fixture file without a rule");
+  });
+
+  it("rule and fixture files saved as .yml are reported, not loaded", () => {
+    const root = fixtureCopy();
+    for (const file of [RULE, FIXTURE]) {
+      renameSync(join(root, file), join(root, file.replace(/\.yaml$/, ".yml")));
+    }
+    const errors = errorsOf(checkContent(root));
+    expect(errors, errors.join("\n")).toEqual([
+      expect.stringMatching(/ss-independent\.test\.yml: rule and fixture files end in \.yaml/),
+      expect.stringMatching(/ss-independent\.yml: rule and fixture files end in \.yaml/),
+    ]);
+  });
+
+  it("a schedule with both a window and a due expression", () => {
+    const result = checkWith({
+      file: RULE,
+      from: "every: quarter\n",
+      to: "every: quarter\n    window: { from_day: 10, to_day: 20 }\n",
+    });
+    expectOneError(result, `${RULE}:`, "schedules[0]: window and due cannot be used together");
+  });
+
+  it("an empty fixture file", () => {
+    const result = checkWith({ file: FIXTURE, from: /^[\s\S]*$/, to: "[]\n" });
+    expectOneError(result, FIXTURE, "must NOT have fewer than 1 items");
+  });
+
+  it("an operation the engine does not know, at its line (AC4)", () => {
+    const result = checkWith({
+      file: RULE,
+      from: '{ "quarter": [{ "var": "event.date" }] }',
+      to: '{ "fortnight": [{ "var": "event.date" }] }',
+    });
+    expectOneError(
+      result,
+      `${RULE}:20:`,
+      'on_event[0].update[0].key: unknown operation "fortnight"',
+    );
+  });
+
+  it("a param the rule does not declare, at its line (AC4)", () => {
+    const result = checkWith({
+      file: RULE,
+      from: '{ ">": [{ "var": "event.amount" }, 0] }',
+      to: '{ ">": [{ "var": "event.amount" }, { "var": "params.minimum" }] }',
+    });
+    expectOneError(
+      result,
+      `${RULE}:17:`,
+      'var "params.minimum": the rule declares no param "minimum"',
+    );
+  });
+
+  it("data not available where the expression sits, and a ledger no rule writes", () => {
+    const result = checkWith({
+      file: RULE,
+      from: 'due: { "last_day_of_month_after_quarter": [] }',
+      to: 'due: { "if": [{ "ledger": ["unknown", { "var": "event.date" }] }, "2026-01-01"] }',
+    });
+    const errors = errorsOf(result);
+    expect(errors).toHaveLength(2);
+    expect(errors[0]).toContain('ledger "unknown" is written by no rule of this country');
+    expect(errors[1]).toContain(
+      'var "event.date": event.* is available only where an event is applied',
+    );
+  });
+
+  it("an expression in a task is checked too", () => {
+    const result = checkWith({
+      file: `${TASK}/task.yaml`,
+      from: 'when: { "==": [{ "var": "event.has_invoice" }, false] }',
+      to: 'when: { "is": [{ "var": "event.has_invoice" }, false] }',
+    });
+    expectOneError(result, `${TASK}/task.yaml:9:`, 'trigger.when: unknown operation "is"');
+  });
+
+  it("a task scheduled by a rule that does not exist yet is a warning (AC10)", () => {
+    const result = checkWith(
+      { file: RULE, from: "task: zz.sample-task", to: "task: zz.later" },
+      {
+        file: FIXTURE,
+        from: /zz\.sample-task:[\s\S]*$/,
+        to: "zz.sample-task: [{ key: p1, due: null }]\n      zz.later: [{ key: 2026-Q1, due: 2026-04-30 }, { key: 2026-Q2, due: 2026-07-31 }]\n",
+      },
+    );
+    expect(errorsOf(result)).toEqual([]);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining(
+        `${RULE}:23: schedule's task "zz.later" does not resolve to a task yet`,
+      ),
+    );
+  });
+
+  it("an alert needs an English title and body; its task may not exist yet (AC10)", () => {
+    const alert =
+      '\nalerts:\n  - id: big-quarter\n    when: { ">": [{ "ledger": ["ss_income_services", "current_quarter"] }, 5000] }\n    creates_task: zz.review\n';
+    const without = checkWith({ file: RULE, from: /$/, to: alert });
+    expect(errorsOf(without)).toEqual([
+      expect.stringContaining("missing content/zz/rules/2026/strings/en.yaml"),
+    ]);
+    expect(warningsOf(without)).toContainEqual(
+      expect.stringContaining(
+        'alert "big-quarter" creates task "zz.review", which does not resolve to a task yet',
+      ),
+    );
+
+    const root = fixtureCopy();
+    const rule = join(root, RULE);
+    writeFileSync(rule, readFileSync(rule, "utf8") + alert);
+    mkdirSync(join(root, "content/zz/rules/2026/strings"));
+    writeFileSync(
+      join(root, "content/zz/rules/2026/strings/en.yaml"),
+      "zz:\n  ss-independent:\n    alerts:\n      big-quarter:\n        title: A big quarter\n",
+    );
+    expectOneError(
+      checkContent(root),
+      'alert "big-quarter" of zz.ss-independent has no English body',
+    );
+  });
+
+  it("a fixture whose replay cannot evaluate an expression fails, naming why", () => {
+    const result = checkWith({
+      file: RULE,
+      from: 'due: { "last_day_of_month_after_quarter": [] }',
+      to: 'due: { "add_business_days": [{ "var": "period.end" }, 1] }',
+    });
+    expect(errorsOf(result)).toContainEqual(
+      expect.stringContaining(
+        "the replay could not evaluate: zz.ss-independent zz.sample-task 2026-Q1 due: add_business_days: no public holidays recorded for 2026",
+      ),
+    );
+  });
+
+  it("a deadline rule must have a due expression", () => {
+    const result = checkWith({
+      file: `${TASK}/task.yaml`,
+      from: "rule: zz.sample-task.due",
+      to: "rule: zz.ss-independent",
+    });
+    expectOneError(result, 'due.rule "zz.ss-independent" is not a deadline rule in 2026');
+  });
+
+  it("every tax year's version of a deadline rule must have a due expression", () => {
+    const root = fixtureCopy();
+    const rule = readFileSync(join(root, RULE), "utf8");
+    mkdirSync(join(root, "content/zz/rules/2027"));
+    writeFileSync(
+      join(root, "content/zz/rules/2027/ss-independent.yaml"),
+      rule.replace("tax_year: 2026", "tax_year: 2027"),
+    );
+    writeFileSync(join(root, RULE), `${rule}due: { "var": "event.date" }\n`);
+    const task = join(root, TASK, "task.yaml");
+    writeFileSync(
+      task,
+      readFileSync(task, "utf8").replace("rule: zz.sample-task.due", "rule: zz.ss-independent"),
+    );
+    expect(errorsOf(checkContent(root))).toContainEqual(
+      expect.stringContaining(
+        'due.rule "zz.ss-independent" is not a deadline rule in 2027: content/zz/rules/2027/ss-independent.yaml has no due expression',
+      ),
+    );
+  });
+
+  it("a tax year with rules but no version of a task's deadline rule is a warning", () => {
+    const root = fixtureCopy();
+    const rule = readFileSync(join(root, RULE), "utf8");
+    mkdirSync(join(root, "content/zz/rules/2027"));
+    writeFileSync(
+      join(root, "content/zz/rules/2027/other.yaml"),
+      rule.replace("tax_year: 2026", "tax_year: 2027").replace("zz.ss-independent", "zz.other"),
+    );
+    writeFileSync(
+      join(root, "content/zz/rules/2026/sample-task-due.yaml"),
+      'id: zz.sample-task.due\ncountry: zz\ntax_year: 2026\ndue: { "var": "event.date" }\n',
+    );
+    const result = checkContent(root);
+    expect(warningsOf(result)).toContainEqual(
+      expect.stringContaining(
+        `${TASK}/task.yaml:11: due.rule "zz.sample-task.due" has no version for 2027: zz.sample-task's instances of 2027 get no due date until it does`,
+      ),
+    );
+    expect(warningsOf(result).join("\n")).not.toContain("has no version for 2026");
   });
 });

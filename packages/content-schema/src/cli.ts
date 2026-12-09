@@ -50,7 +50,8 @@ function report({ findings, summary }: CheckResult, log: (line: string) => void)
   log(
     `\ncontent: ${summary.countries.length} country(ies) (${summary.countries.join(", ") || "none"}), ` +
       `${summary.tasks} task(s), ${summary.steps} step(s), ${summary.events} event(s), ` +
-      `${summary.rules} rule(s), ${summary.glossaryTerms} glossary term(s), ` +
+      `${summary.rules} rule(s), ${summary.fixtureCases} fixture case(s), ` +
+      `${summary.glossaryTerms} glossary term(s), ` +
       `${summary.placeholders} placeholder screenshot(s)`,
   );
   const errors = findings.errors.length;
