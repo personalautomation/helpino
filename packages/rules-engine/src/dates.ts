@@ -56,7 +56,7 @@ export function lastDayOfMonth(date: Ymd): Ymd {
   return { ...date, day: daysInMonth(date.year, date.month) };
 }
 
-export const quarterOf = (date: Ymd): number => Math.floor((date.month - 1) / 3) + 1;
+const quarterOf = (date: Ymd): number => Math.floor((date.month - 1) / 3) + 1;
 
 /** Period keys: `2026`, `2026-Q1`, `2026-03`. */
 export const yearKey = (date: Ymd): string => String(date.year);

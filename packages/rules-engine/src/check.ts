@@ -1,7 +1,7 @@
 // Static checks of a JsonLogic expression, before anything runs it: the
 // content pipeline reports each problem at the expression's line.
 
-import { arityText, OPERATIONS, operationOf } from "./logic.ts";
+import { NOT_AN_EXPRESSION, resolve } from "./logic.ts";
 import type { JsonLogic } from "./types.ts";
 
 /** The data roots an expression may read, by where it sits in a rule or task. */
@@ -40,21 +40,13 @@ export function checkLogic(expression: JsonLogic, scope: CheckScope): Problem[] 
       return;
     }
     if (node === null || typeof node !== "object") return;
-    const operation = operationOf(node);
-    if (!operation) {
-      report(path, "not an expression: an object needs exactly one operation as its key");
+    const { name, args, spec, problem } = resolve(node);
+    if (name === undefined || !spec) {
+      report(name === undefined ? path : [...path, name], problem ?? NOT_AN_EXPRESSION);
       return;
     }
-    const [name, args] = operation;
     const at = [...path, name];
-    const spec = Object.hasOwn(OPERATIONS, name) ? OPERATIONS[name] : undefined;
-    if (!spec) {
-      report(at, `unknown operation "${name}"`);
-      return;
-    }
-    if (args.length < spec.min || (spec.max !== undefined && args.length > spec.max)) {
-      report(at, `${name} ${arityText(spec)}, got ${args.length}`);
-    }
+    if (problem !== undefined) report(at, problem);
     if (spec.needs === "period" && !scope.roots.has("period")) {
       report(at, `${name} works only in schedules, where there is a period`);
     }

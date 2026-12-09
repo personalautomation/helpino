@@ -105,34 +105,48 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   const holidays = content.country?.public_holidays?.dates ?? {};
   const env: Env = { today, ledgers, holidays: (year) => holidays[String(year)] };
 
-  /** Evaluates; a failure is a notice and counts as `fallback`, so one bad rule spoils nothing else. */
+  /** Evaluates; a failure is a notice and counts as null, so one bad rule spoils nothing else. */
   const run = (
     expression: JsonLogic,
     data: Record<string, unknown>,
     where: string,
-    fallback: unknown = null,
-    extra: Partial<Env> = {},
+    period?: PeriodInfo,
   ): unknown => {
     try {
-      return evaluate(expression, data, { ...env, ...extra });
+      return evaluate(expression, data, period ? { ...env, period } : env);
     } catch (error) {
       if (!(error instanceof LogicError)) throw error;
       notice("evaluation_error", `${where}: ${error.message}`);
-      return fallback;
+      return null;
     }
   };
-  const holds = (expression: JsonLogic | undefined, data: Record<string, unknown>, where: string) =>
-    expression === undefined || truthy(run(expression, data, where, false));
+  /** Whether a condition holds; an absent condition always does. */
+  const holds = (
+    expression: JsonLogic | undefined,
+    data: Record<string, unknown>,
+    where: string,
+    period?: PeriodInfo,
+  ) => expression === undefined || truthy(run(expression, data, where, period));
 
   const paramsOf = (rule: RuleDef) =>
     Object.fromEntries(Object.entries(rule.params ?? {}).map(([name, p]) => [name, p.value]));
-  const rulesOf = (year: number | string): RuleDef[] =>
-    Object.keys(content.rules[String(year)] ?? {})
-      .sort()
-      .map((id) => content.rules[String(year)]?.[id] as RuleDef);
-  const applyingRules = (year: number | string) =>
-    rulesOf(year).filter((rule) =>
-      holds(rule.applies_when, { profile, params: paramsOf(rule) }, `${rule.id} applies_when`),
+  // A tax year's rules in id order, with their params: built once per year.
+  const byYear = new Map<number, { rule: RuleDef; params: Record<string, unknown> }[]>();
+  const rulesOf = (year: number) => {
+    let list = byYear.get(year);
+    if (!list) {
+      const rules = content.rules[String(year)] ?? {};
+      list = Object.keys(rules)
+        .sort()
+        .map((id) => ({ rule: rules[id] as RuleDef, params: paramsOf(rules[id] as RuleDef) }));
+      byYear.set(year, list);
+    }
+    return list;
+  };
+  // applies_when may read ledgers, which grow as events are applied: evaluated each time.
+  const applyingRules = (year: number) =>
+    rulesOf(year).filter(({ rule, params }) =>
+      holds(rule.applies_when, { profile, params }, `${rule.id} applies_when`),
     );
   const taskList: TaskDef[] = Object.keys(content.tasks)
     .sort()
@@ -174,23 +188,19 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   for (const { event, date, key } of applied) {
     // 2. Ledgers, with the rules of the event's own tax year.
     const year = date.year;
-    const rules = rulesOf(year);
-    if (rules.length === 0) {
+    if (rulesOf(year).length === 0) {
       notice(
         "no_rules_for_year",
         `no rules for tax year ${year} yet: events of ${year} change nothing until they arrive`,
       );
     }
-    for (const rule of applyingRules(year)) {
-      const data = { event, profile, params: paramsOf(rule) };
+    for (const { rule, params } of applyingRules(year)) {
+      const data = { event, profile, params };
       rule.on_event?.forEach((handler, index) => {
         if (handler.event !== event.type) return;
         const where = `${rule.id} on_event[${index}] (event ${key})`;
         if (!holds(handler.when, data, `${where} when`)) return;
-        const updates: LedgerUpdate[] = Array.isArray(handler.update)
-          ? handler.update
-          : [handler.update];
-        for (const update of updates) {
+        for (const { update } of ledgerUpdates(handler)) {
           const period = run(update.key, data, `${where} ${update.ledger} key`);
           const amount = run(update.add, data, `${where} ${update.ledger} add`);
           if (period === null || typeof amount !== "number" || !Number.isFinite(amount)) {
@@ -236,40 +246,33 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     .filter((year) => year <= todayDate.year)
     .sort((a, b) => a - b);
   for (const year of years) {
-    for (const rule of applyingRules(year)) {
-      const params = paramsOf(rule);
+    for (const { rule, params } of applyingRules(year)) {
       rule.schedules?.forEach((schedule) => {
         for (const period of periodsOf(year, schedule.every)) {
           if (period.start > today) break;
-          const data = { profile, params, period };
           const where = `${rule.id} ${schedule.task} ${period.key}`;
-          const extra = { period };
-          if (
-            schedule.skip_when !== undefined &&
-            truthy(run(schedule.skip_when, data, `${where} skip_when`, false, extra))
-          ) {
-            continue;
-          }
-          tasks.push(scheduled(rule, schedule, period, data, where, extra));
+          const data = { profile, params, period };
+          const skip = schedule.skip_when;
+          if (skip !== undefined && holds(skip, data, `${where} skip_when`, period)) continue;
+          tasks.push(scheduled(rule.id, schedule, period, data, where));
         }
       });
     }
   }
 
   function scheduled(
-    rule: RuleDef,
+    rule: string,
     schedule: ScheduleDef,
     period: PeriodInfo,
     data: Record<string, unknown>,
     where: string,
-    extra: Partial<Env>,
   ): TaskInstance {
     const instance: TaskInstance = {
       id: `${schedule.task}@${period.key}`,
       task: schedule.task,
       key: period.key,
       due: null,
-      rule: rule.id,
+      rule,
     };
     if (schedule.window) {
       const end = parseDate(period.end) as Ymd;
@@ -279,14 +282,14 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
       instance.window = { from: day(schedule.window.from_day), to: day(schedule.window.to_day) };
       instance.due = instance.window.to;
     } else if (schedule.due !== undefined) {
-      const due = run(schedule.due, data, `${where} due`, null, extra);
+      const due = run(schedule.due, data, `${where} due`, period);
       instance.due = typeof due === "string" ? due : null;
     }
     if (schedule.prefill) {
       instance.prefill = Object.fromEntries(
         Object.entries(schedule.prefill).map(([name, expression]) => [
           name,
-          run(expression, data, `${where} prefill.${name}`, null, extra),
+          run(expression, data, `${where} prefill.${name}`, period),
         ]),
       );
     }
@@ -294,10 +297,9 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   }
 
   // 5. Alerts of today's tax year, against the final ledgers.
-  for (const rule of applyingRules(todayDate.year)) {
-    const data = { profile, params: paramsOf(rule) };
+  for (const { rule, params } of applyingRules(todayDate.year)) {
     for (const alert of rule.alerts ?? []) {
-      if (!truthy(run(alert.when, data, `${rule.id} alert ${alert.id}`, false))) continue;
+      if (!holds(alert.when, { profile, params }, `${rule.id} alert ${alert.id}`)) continue;
       alerts.push({ rule: rule.id, alert: alert.id });
       if (alert.creates_task !== undefined) {
         const key = `${rule.id}/${alert.id}/${todayDate.year}`;
@@ -353,4 +355,13 @@ export function periodsOf(year: number, every: Period): PeriodInfo[] {
     periods.push({ key: key(start), start: formatDate(start), end: formatDate(end) });
   }
   return periods;
+}
+
+/** A handler's ledger updates, each with its path under the handler (`update` or `update[i]`). */
+export function ledgerUpdates(handler: {
+  update: LedgerUpdate | LedgerUpdate[];
+}): { update: LedgerUpdate; path: (string | number)[] }[] {
+  return Array.isArray(handler.update)
+    ? handler.update.map((update, index) => ({ update, path: ["update", index] }))
+    : [{ update: handler.update, path: ["update"] }];
 }

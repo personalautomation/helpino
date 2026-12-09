@@ -269,14 +269,32 @@ export const OPERATIONS: Readonly<Record<string, Operation>> = Object.freeze({
   },
 });
 
-/** Whether a node is an operation (an object with exactly one key) rather than a literal. */
-export function operationOf(node: unknown): [string, unknown[]] | undefined {
-  if (node === null || typeof node !== "object" || Array.isArray(node)) return undefined;
+export const NOT_AN_EXPRESSION =
+  "not an expression: an object needs exactly one operation as its key";
+
+/**
+ * The operation a node (an object) calls: its name, arguments and spec, or why
+ * it cannot run — the evaluator throws it, the checker reports it. `spec`
+ * absent: nothing to run at all; `arity` set: the operation, with the wrong
+ * number of arguments.
+ */
+export function resolve(node: object): {
+  name?: string;
+  args: unknown[];
+  spec?: Operation;
+  problem?: string;
+} {
   const keys = Object.keys(node);
-  if (keys.length !== 1) return undefined;
+  if (keys.length !== 1) return { args: [], problem: NOT_AN_EXPRESSION };
   const name = keys[0] as string;
   const raw = (node as Record<string, unknown>)[name];
-  return [name, Array.isArray(raw) ? raw : [raw]];
+  const args = Array.isArray(raw) ? raw : [raw];
+  const spec = Object.hasOwn(OPERATIONS, name) ? OPERATIONS[name] : undefined;
+  if (!spec) return { name, args, problem: `unknown operation "${name}"` };
+  if (args.length < spec.min || (spec.max !== undefined && args.length > spec.max)) {
+    return { name, args, spec, problem: `${name} ${arityText(spec)}, got ${args.length}` };
+  }
+  return { name, args, spec };
 }
 
 /** Evaluates a JsonLogic expression against `data`. Throws LogicError on what cannot run. */
@@ -284,22 +302,14 @@ export function evaluate(expression: JsonLogic, data: unknown, env: Env = {}): u
   const run = (node: JsonLogic): unknown => {
     if (Array.isArray(node)) return node.map(run);
     if (node === null || typeof node !== "object") return node;
-    const operation = operationOf(node);
-    if (!operation) {
-      throw new LogicError(`not an expression: an object needs exactly one operation as its key`);
-    }
-    const [name, args] = operation;
-    const spec = Object.hasOwn(OPERATIONS, name) ? OPERATIONS[name] : undefined;
-    if (!spec) throw new LogicError(`unknown operation "${name}"`);
-    if (args.length < spec.min || (spec.max !== undefined && args.length > spec.max)) {
-      throw new LogicError(`${name}: ${arityText(spec)}, got ${args.length}`);
-    }
+    const { args, spec, problem } = resolve(node);
+    if (problem !== undefined || !spec) throw new LogicError(problem);
     return spec.run(spec.lazy ? args : args.map(run), { data, env, evaluate: run });
   };
   return run(expression);
 }
 
-export function arityText({ min, max }: Operation): string {
+function arityText({ min, max }: Operation): string {
   const count = (n: number) => `${n} argument${n === 1 ? "" : "s"}`;
   if (max === undefined) return `takes at least ${count(min)}`;
   if (min === max) return `takes ${count(min)}`;

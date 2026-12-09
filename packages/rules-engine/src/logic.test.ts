@@ -64,8 +64,8 @@ describe("JsonLogic operations", () => {
 
   it("refuses an unknown operation and a wrong number of arguments", () => {
     expect(() => ev({ eval: ["1"] })).toThrow('unknown operation "eval"');
-    expect(() => ev({ "/": [1] })).toThrow("/: takes 2 arguments, got 1");
-    expect(() => ev({ and: [] })).toThrow("and: takes at least 1 argument, got 0");
+    expect(() => ev({ "/": [1] })).toThrow("/ takes 2 arguments, got 1");
+    expect(() => ev({ and: [] })).toThrow("and takes at least 1 argument, got 0");
     expect(() => ev({ a: 1, b: 2 })).toThrow("exactly one operation");
   });
 });

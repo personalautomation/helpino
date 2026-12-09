@@ -12,6 +12,7 @@ export {
   type PeriodInfo,
 } from "./logic.ts";
 export {
+  ledgerUpdates,
   periodsOf,
   replay,
   type ActiveAlert,

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   checkLogic,
+  ledgerUpdates,
   replay,
   type CheckScope,
   type EngineContent,
@@ -95,6 +96,26 @@ export const MAX_MEDIA_BYTES = 500 * 1024;
 
 const YAML_EXTENSION = /\.ya?ml$/;
 
+/** The tax year of a file under `rules/<year>/`. */
+const ruleYearOf = (path: string): string | undefined => /\/rules\/(\d{4})\//.exec(path)?.[1];
+
+/** The rule file a fixture file (`<rule>.test.yaml`) belongs to. */
+const ruleOfTest = (path: string): string => path.replace(/\.test\.yaml$/, ".yaml");
+
+/** A rule handler's expressions with their paths: `when`, then each update's `key` and `add`. */
+function handlerExpressions(
+  handler: NonNullable<RuleFile["on_event"]>[number],
+  index: number,
+): [DataPath, unknown][] {
+  return [
+    [["on_event", index, "when"], handler.when],
+    ...ledgerUpdates(handler).flatMap(({ update, path }): [DataPath, unknown][] => [
+      [["on_event", index, ...path, "key"], update.key],
+      [["on_event", index, ...path, "add"], update.add],
+    ]),
+  ];
+}
+
 /** The English keys a strings file must hold (with the error if one is missing), and those it may hold. */
 interface KeySpec {
   required: Map<string, { message: string; where: Where }>;
@@ -182,9 +203,7 @@ class CountryChecker {
         !rule.valid
           ? []
           : (rule.file.data.on_event ?? []).flatMap((handler) =>
-              (Array.isArray(handler.update) ? handler.update : [handler.update]).map(
-                (update) => update.ledger,
-              ),
+              ledgerUpdates(handler).map(({ update }) => update.ledger),
             ),
       ),
     );
@@ -396,12 +415,8 @@ class CountryChecker {
         );
       }
     }
-    const taskScope = (...roots: Root[]): CheckScope => ({
-      roots: new Set<Root>(["profile", ...roots]),
-      ledgers: this.ledgers,
-    });
-    this.checkExpression(taskFile, ["applies_when"], data.applies_when, taskScope());
-    this.checkExpression(taskFile, ["trigger", "when"], data.trigger?.when, taskScope("event"));
+    this.checkExpression(taskFile, ["applies_when"], data.applies_when, this.scope());
+    this.checkExpression(taskFile, ["trigger", "when"], data.trigger?.when, this.scope("event"));
 
     const instruction = task.instruction?.valid ? task.instruction.file : undefined;
     if (!instruction) return;
@@ -494,10 +509,12 @@ class CountryChecker {
       }
       // Which event fields it reads is checked just above; here, the rest.
       step.variants?.forEach((variant, v) => {
-        this.checkExpression(file, [...path, "variants", v, "when"], variant.when, {
-          roots: new Set<Root>(["profile", "event"]),
-          ledgers: this.ledgers,
-        });
+        this.checkExpression(
+          file,
+          [...path, "variants", v, "when"],
+          variant.when,
+          this.scope("event"),
+        );
       });
       step.branches?.forEach((branch, b) => {
         if (
@@ -747,7 +764,7 @@ class CountryChecker {
       } else {
         seen.set(key, file.path);
       }
-      const year = /\/rules\/(\d{4})\//.exec(file.path)?.[1];
+      const year = ruleYearOf(file.path);
       if (data.country !== country.id) {
         findings.error(`country "${data.country}" must be "${country.id}"`, at(file, ["country"]));
       }
@@ -777,20 +794,7 @@ class CountryChecker {
             at(file, ["on_event", index, "event"]),
           );
         } else if (event.valid) {
-          const updates = Array.isArray(handler.update) ? handler.update : [handler.update];
-          const paths: [DataPath, unknown][] = [
-            [["on_event", index, "when"], handler.when],
-            ...updates.flatMap((update, u): [DataPath, unknown][] => {
-              const base = Array.isArray(handler.update)
-                ? ["on_event", index, "update", u]
-                : ["on_event", index, "update"];
-              return [
-                [[...base, "key"], update.key],
-                [[...base, "add"], update.add],
-              ];
-            }),
-          ];
-          for (const [path, logic] of paths) {
+          for (const [path, logic] of handlerExpressions(handler, index)) {
             this.checkEventVars(file, path, logic, event.file.data);
           }
         }
@@ -823,24 +827,17 @@ class CountryChecker {
   private checkRuleExpressions(file: YamlFile<RuleFile>, data: RuleFile): void {
     const params = new Set(Object.keys(data.params ?? {}));
     const scope = (...roots: Root[]): CheckScope => ({
-      roots: new Set<Root>(["profile", "params", ...roots]),
+      ...this.scope("params", ...roots),
       params,
-      ledgers: this.ledgers,
     });
     const check = (path: DataPath, logic: unknown, inScope: CheckScope) =>
       this.checkExpression(file, path, logic, inScope);
 
     check(["applies_when"], data.applies_when, scope());
     data.on_event?.forEach((handler, index) => {
-      check(["on_event", index, "when"], handler.when, scope("event"));
-      const updates = Array.isArray(handler.update) ? handler.update : [handler.update];
-      updates.forEach((update, u) => {
-        const base = Array.isArray(handler.update)
-          ? ["on_event", index, "update", u]
-          : ["on_event", index, "update"];
-        check([...base, "key"], update.key, scope("event"));
-        check([...base, "add"], update.add, scope("event"));
-      });
+      for (const [path, logic] of handlerExpressions(handler, index)) {
+        check(path, logic, scope("event"));
+      }
     });
     data.schedules?.forEach((schedule, index) => {
       check(["schedules", index, "due"], schedule.due, scope("period"));
@@ -851,6 +848,11 @@ class CountryChecker {
     });
     data.alerts?.forEach((alert, index) => check(["alerts", index, "when"], alert.when, scope()));
     check(["due"], data.due, scope("event"));
+  }
+
+  /** The data an expression may read: the profile, these roots, and the country's ledgers. */
+  private scope(...roots: Root[]): CheckScope {
+    return { roots: new Set<Root>(["profile", ...roots]), ledgers: this.ledgers };
   }
 
   /** Reports each problem the rules engine finds in an expression, at its line. */
@@ -869,13 +871,13 @@ class CountryChecker {
     const { country } = this;
     const years = new Set([...country.ruleStrings.keys()]);
     for (const rule of country.rules) {
-      const year = /\/rules\/(\d{4})\//.exec(rule.file.path)?.[1];
+      const year = ruleYearOf(rule.file.path);
       if (year) years.add(year);
     }
     for (const year of [...years].sort()) {
       const keys: KeySpec = { required: new Map(), optional: new Set(), unchecked: [] };
       for (const rule of country.rules) {
-        if (!rule.file.path.includes(`/rules/${year}/`)) continue;
+        if (ruleYearOf(rule.file.path) !== year) continue;
         const data = rule.file.data as Partial<RuleFile> | null;
         if (!rule.valid) {
           if (typeof data?.id === "string") keys.unchecked?.push(`${data.id}.`);
@@ -913,7 +915,7 @@ class CountryChecker {
       }
     }
     for (const test of country.ruleTests) {
-      const rule = test.file.path.replace(/\.test\.yaml$/, ".yaml");
+      const rule = ruleOfTest(test.file.path);
       if (!rules.has(rule)) {
         findings.error(`fixture file without a rule: ${rule} does not exist`, {
           file: test.file.path,
@@ -933,9 +935,8 @@ class CountryChecker {
     const content = buildCountryBundle(country) as unknown as EngineContent;
     for (const test of country.ruleTests) {
       if (!test.valid) continue;
-      const ruleId = country.rules.find(
-        (rule) => rule.file.path === test.file.path.replace(/\.test\.yaml$/, ".yaml"),
-      )?.file.data.id;
+      const ruleId = country.rules.find((rule) => rule.file.path === ruleOfTest(test.file.path))
+        ?.file.data.id;
       test.file.data.forEach((testCase, index) => {
         this.summary.fixtureCases += 1;
         const result = replay({
@@ -1251,7 +1252,7 @@ interface Mismatch {
 }
 
 /** What a fixture case lists that the replay did not give; each listed item compared exactly. */
-export function compareCase(
+function compareCase(
   testCase: RuleTestCase,
   result: ReplayResult,
   ruleId: string | undefined,
