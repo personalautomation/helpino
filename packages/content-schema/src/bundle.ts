@@ -13,8 +13,6 @@ export const BUILD_DIR = "build/content";
  * that passed `content:check`. Media paths are relative to `content/`.
  */
 export function buildCountryBundle(country: CountryContent): Record<string, unknown> {
-  const data = <T>(loaded: Loaded<T> | undefined): T | undefined =>
-    loaded?.valid ? loaded.file.data : undefined;
   const countryFile = data(country.country);
   const glossary = data(country.glossary);
 
@@ -104,16 +102,12 @@ export function writeBundles(content: Content): string[] {
 function localize(
   locales: Map<string, Loaded<StringsFile>>,
 ): { strings: Record<string, StringsFile>; translation: Record<string, unknown> } | undefined {
-  const text = (locale: string) => {
-    const loaded = locales.get(locale);
-    return loaded?.valid ? loaded.file.data : undefined;
-  };
-  const english = text(SOURCE_LOCALE);
+  const english = data(locales.get(SOURCE_LOCALE));
   if (!english) return undefined;
   const strings: Record<string, StringsFile> = {};
   const translation: Record<string, unknown> = {};
-  for (const locale of locales.keys()) {
-    const translated = text(locale);
+  for (const [locale, loaded] of locales) {
+    const translated = data(loaded);
     if (!translated) continue;
     strings[locale] = withoutMeta(translated);
     if (locale === SOURCE_LOCALE) continue;
@@ -127,6 +121,11 @@ function localize(
     };
   }
   return { strings, translation };
+}
+
+/** A file's data when it is valid. */
+function data<T>(loaded: Loaded<T> | undefined): T | undefined {
+  return loaded?.valid ? loaded.file.data : undefined;
 }
 
 function withoutMeta(strings: StringsFile): StringsFile {

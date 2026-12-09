@@ -92,6 +92,8 @@ interface Applied {
   event: LedgerEvent;
   date: Ymd;
   key: string;
+  /** The key quoted, as notices and errors name the event. */
+  label: string;
 }
 
 export function replay({ content, profile, events, today }: ReplayInput): ReplayResult {
@@ -172,21 +174,26 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   ordered.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
   for (const { raw, content: fields } of ordered) {
     const id = idOf(raw);
+    const escaped = typeof id === "string" ? escapeId(id) : undefined;
     const bad =
       id === undefined
         ? undefined
-        : typeof id !== "string"
+        : escaped === undefined
           ? "is not text"
-          : keys.has(escapeId(id))
+          : keys.has(escaped)
             ? "is used by another event"
             : undefined;
     if (bad !== undefined) {
-      const label = JSON.stringify(typeof id === "string" ? escapeId(id) : id);
-      notice("invalid_event", `event ${label}: the id ${bad}; it is left out`);
+      notice(
+        "invalid_event",
+        `event ${JSON.stringify(escaped ?? id)}: the id ${bad}; it is left out`,
+      );
       continue;
     }
-    let key = typeof id === "string" ? escapeId(id) : `#${hash(fields)}`;
-    for (let n = 2; keys.has(key); n++) key = `#${hash(fields)}~${n}`;
+    // Only a content key can be taken already: a taken id was refused above.
+    const base = escaped ?? `#${hash(fields)}`;
+    let key = base;
+    for (let n = 2; keys.has(key); n++) key = `${base}~${n}`;
     const label = JSON.stringify(key);
     const type = content.events[raw.type];
     if (!type) {
@@ -216,10 +223,10 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
       continue;
     }
     keys.add(key); // only an accepted event takes its key: a broken one never blocks another
-    applied.push({ event, date, key });
+    applied.push({ event, date, key, label });
   }
 
-  for (const { event, date, key } of applied) {
+  for (const { event, date, key, label } of applied) {
     // 2. Ledgers, with the rules of the event's own tax year.
     const year = date.year;
     if (rulesOf(year).length === 0) {
@@ -232,7 +239,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
       const data = { event, profile, params };
       rule.on_event?.forEach((handler, index) => {
         if (handler.event !== event.type) return;
-        const where = `${rule.id} on_event[${index}] (event ${JSON.stringify(key)})`;
+        const where = `${rule.id} on_event[${index}] (event ${label})`;
         if (!holds(handler.when, data, `${where} when`)) return;
         for (const { update } of ledgerUpdates(handler)) {
           const period = run(update.key, data, `${where} ${update.ledger} key`);
@@ -253,7 +260,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     // 3. Tasks the event triggers.
     for (const task of taskList) {
       if (task.trigger?.event !== event.type) continue;
-      const where = `${task.id} (event ${JSON.stringify(key)})`;
+      const where = `${task.id} (event ${label})`;
       if (!holds(task.applies_when, { profile }, `${where} applies_when`)) continue;
       if (!holds(task.trigger.when, { event, profile }, `${where} trigger.when`)) continue;
       tasks.push({ id: `${task.id}@${key}`, task: task.id, key, due: dueOf(task, event, year) });
