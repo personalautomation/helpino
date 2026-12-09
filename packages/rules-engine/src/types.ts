@@ -76,11 +76,12 @@ export interface LedgerEvent {
   /**
    * Stable id from storage. Task instances it creates are named after it, escaped
    * (`FR 2026/15` → `<task>@FR 2026%2F15`). A missing, null or empty id counts as none: they
-   * are named after a hash of the event's content (`<task>@#<hash>`, with `~2` for an
-   * identical second one). An event whose id is not text, or is another event's, is left out
-   * with an `invalid_event` notice.
+   * are named after a hash of the event's content (`<task>@#<hash>`, with `~2`, `~3`, … for
+   * identical further ones). When events share an id, the first in replay order (by date,
+   * then content) keeps it and each later one is left out with an `invalid_event` notice, as
+   * is an event whose id is not text.
    */
-  id?: string;
+  id?: string | null;
   type: string;
   date: string;
   [field: string]: unknown;

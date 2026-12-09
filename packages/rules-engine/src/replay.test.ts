@@ -252,7 +252,7 @@ describe("replay", () => {
         { id: "#0", type: "paid", date: "2026-02-03", amount: 4 },
         { id: "FR 2026/15", type: "paid", date: "2026-02-04", amount: 8 },
         { id: 7, type: "paid", date: "2026-02-05", amount: 16 } as unknown as LedgerEvent,
-        { id: null, type: "paid", date: "2026-02-06", amount: 32 } as unknown as LedgerEvent,
+        { id: null, type: "paid", date: "2026-02-06", amount: 32 },
         { id: "", type: "paid", date: "2026-02-07", amount: 64 },
         { id: "50%", type: "paid", date: "2026-02-08", amount: 128 },
       ],
@@ -295,7 +295,7 @@ describe("replay", () => {
       replay({ ...base, events: [event] }).tasks.find((t) => t.task === "zz.invoice")?.id;
     const event = { type: "paid", date: "2026-02-06", amount: 32 };
     const none = invoiceId(event);
-    expect(invoiceId({ ...event, id: null } as unknown as LedgerEvent)).toBe(none);
+    expect(invoiceId({ ...event, id: null })).toBe(none);
     expect(invoiceId({ ...event, id: "" })).toBe(none);
     // A field stored as null is a field not given: same hash, and it gets its default.
     const stored = { ...event, category: null, has_invoice: null } as unknown as LedgerEvent;
