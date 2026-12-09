@@ -156,13 +156,13 @@ async function noteStartLocale(inputs) {
     const response = await fetch("/", { method: "HEAD", cache: "no-store" });
     const locale = localeOf(new URL(response.url).pathname);
     if (ask !== asks || !response.ok || !locale) return;
-    // A worker replaced while it asked (a deploy, or a changed script under the same URL)
-    // leaves the answer to the one now active, once it knows it is redundant: its own state,
-    // not object identity, which no browser test pins; by URL where `self.serviceWorker` is
-    // missing. The state arrives as a queued task, so an answer may still beat it and be kept:
-    // after a deploy under the old build's key, which the new worker asks again at the next
-    // showing; with the same build (same URL) under the same key, so it stands until the
-    // inputs change or a day passes.
+    // A worker replaced while it asked leaves the answer to the one now active. It knows by its
+    // own `redundant` state (not object identity, which no browser test pins), which arrives as
+    // a queued task, so an answer may still beat it and be kept. Without `self.serviceWorker` it
+    // compares script URLs, which tells a new build apart but never a changed script under the
+    // same URL: that one's answer is always kept. A kept late answer is under the old build's
+    // key after a deploy, asked again at the next showing; with the same build it is under the
+    // same key and stands until the inputs change or a day passes.
     const replaced = self.serviceWorker
       ? self.serviceWorker.state === "redundant"
       : self.registration.active?.scriptURL !== self.location.href;
