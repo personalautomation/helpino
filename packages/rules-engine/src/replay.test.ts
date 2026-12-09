@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+import { periodsOf, replay, type ReplayInput } from "./replay.ts";
+import type { EngineContent, LedgerEvent, RuleDef } from "./types.ts";
+
+const rule = (year: number, extra: Partial<RuleDef>): RuleDef => ({
+  id: "zz.income",
+  country: "zz",
+  tax_year: year,
+  status: "unverified",
+  params: { share: { value: 0.7, source: "s" } },
+  applies_when: { "==": [{ var: "profile.active" }, true] },
+  on_event: [
+    {
+      event: "paid",
+      when: { "==": [{ var: "event.category" }, "services"] },
+      update: [
+        {
+          ledger: "income",
+          key: { quarter: [{ var: "event.date" }] },
+          add: { var: "event.amount" },
+        },
+        {
+          ledger: "relevant",
+          key: { quarter: [{ var: "event.date" }] },
+          add: { "*": [{ var: "event.amount" }, { var: "params.share" }] },
+        },
+      ],
+    },
+  ],
+  ...extra,
+});
+
+const content: EngineContent = {
+  country: { public_holidays: { dates: { "2026": ["2026-04-03"] } } },
+  events: {
+    paid: {
+      fields: {
+        date: { type: "date", required: true },
+        amount: { type: "money", required: true },
+        category: { type: "enum", values: ["services", "goods"], default: "services" },
+        has_invoice: { type: "boolean", default: false },
+      },
+    },
+  },
+  tasks: {
+    "zz.invoice": {
+      task: {
+        id: "zz.invoice",
+        applies_when: { "==": [{ var: "profile.active" }, true] },
+        trigger: { event: "paid", when: { "==": [{ var: "event.has_invoice" }, false] } },
+        due: { rule: "zz.invoice.due" },
+      },
+    },
+  },
+  rules: {
+    "2026": {
+      "zz.income": rule(2026, {
+        schedules: [
+          {
+            task: "zz.declare",
+            every: "quarter",
+            due: { last_day_of_month_after_quarter: [] },
+            prefill: { income: { ledger: ["income", { var: "period.key" }] } },
+          },
+          {
+            task: "zz.pay",
+            every: "month",
+            window: { from_day: 10, to_day: 20, month_offset: 1 },
+            skip_when: { "<": [{ months_since: ["2025-06-01", { var: "period.start" }] }, 12] },
+          },
+        ],
+        alerts: [
+          {
+            id: "big",
+            when: { ">": [{ ledger: ["income", "current_quarter"] }, 1500] },
+            creates_task: "zz.review",
+          },
+        ],
+      }),
+      "zz.invoice.due": {
+        id: "zz.invoice.due",
+        country: "zz",
+        tax_year: 2026,
+        status: "unverified",
+        due: { add_business_days: [{ var: "event.date" }, 5] },
+      },
+    },
+  },
+};
+
+const events: LedgerEvent[] = [
+  { id: "a", type: "paid", date: "2026-02-03", amount: 1000 },
+  { id: "b", type: "paid", date: "2026-04-01", amount: 600.1, has_invoice: true },
+  { id: "c", type: "paid", date: "2026-01-20", amount: 200.2, category: "goods" },
+  { id: "d", type: "paid", date: "2026-03-31", amount: 0.1 },
+  { id: "e", type: "paid", date: "2026-03-31", amount: 0.2 },
+];
+
+const base: ReplayInput = { content, profile: { active: true }, events, today: "2026-05-15" };
+
+describe("replay", () => {
+  it("adds each matching event to its period's ledgers, rounded to cents", () => {
+    const { ledgers } = replay(base);
+    expect(ledgers).toEqual({
+      income: { "2026-Q1": 1000.3, "2026-Q2": 600.1 },
+      relevant: { "2026-Q1": 700.21, "2026-Q2": 420.07 },
+    });
+  });
+
+  it("creates a trigger's task with its deadline rule's due date, and none for an invoiced payment", () => {
+    const invoice = replay(base).tasks.filter((task) => task.task === "zz.invoice");
+    expect(invoice.map(({ id, due }) => ({ id, due }))).toEqual([
+      { id: "zz.invoice@c", due: "2026-01-27" },
+      { id: "zz.invoice@a", due: "2026-02-10" },
+      { id: "zz.invoice@d", due: "2026-04-08" },
+      { id: "zz.invoice@e", due: "2026-04-08" },
+    ]);
+  });
+
+  it("schedules every started period, with due dates, windows, skips and final prefills", () => {
+    const tasks = replay(base).tasks.filter((task) => task.rule === "zz.income");
+    expect(tasks.filter((task) => task.task === "zz.declare")).toEqual([
+      {
+        id: "zz.declare@2026-Q1",
+        task: "zz.declare",
+        key: "2026-Q1",
+        due: "2026-04-30",
+        prefill: { income: 1000.3 },
+        rule: "zz.income",
+      },
+      {
+        id: "zz.declare@2026-Q2",
+        task: "zz.declare",
+        key: "2026-Q2",
+        due: "2026-07-31",
+        prefill: { income: 600.1 },
+        rule: "zz.income",
+      },
+    ]);
+    // Activity from June 2025: January–May 2026 are inside the first 12 months but June is not started.
+    expect(tasks.filter((task) => task.task === "zz.pay")).toEqual([]);
+    const later = replay({ ...base, today: "2026-07-02" }).tasks.filter((t) => t.task === "zz.pay");
+    expect(later).toEqual([
+      {
+        id: "zz.pay@2026-06",
+        task: "zz.pay",
+        key: "2026-06",
+        due: "2026-07-20",
+        window: { from: "2026-07-10", to: "2026-07-20" },
+        rule: "zz.income",
+      },
+      expect.objectContaining({ key: "2026-07", window: { from: "2026-08-10", to: "2026-08-20" } }),
+    ]);
+  });
+
+  it("evaluates today's alerts against the final ledgers and creates their task", () => {
+    const quiet = replay(base);
+    expect(quiet.alerts).toEqual([]);
+    const loud = replay({
+      ...base,
+      events: [...events, { type: "paid", date: "2026-05-01", amount: 1000 }],
+    });
+    expect(loud.alerts).toEqual([{ rule: "zz.income", alert: "big" }]);
+    expect(loud.tasks.at(-1)).toEqual({
+      id: "zz.review@zz.income/big/2026",
+      task: "zz.review",
+      key: "zz.income/big/2026",
+      due: null,
+      rule: "zz.income",
+    });
+  });
+
+  it("gives the same output for the events in any order", () => {
+    const expected = JSON.stringify(replay(base));
+    const shuffled = [events[3], events[1], events[4], events[0], events[2]] as LedgerEvent[];
+    expect(JSON.stringify(replay({ ...base, events: shuffled }))).toBe(expected);
+    expect(JSON.stringify(replay({ ...base, events: [...events].reverse() }))).toBe(expected);
+  });
+
+  it("does nothing for a profile the rules do not apply to", () => {
+    const result = replay({ ...base, profile: { active: false } });
+    expect(result).toEqual({ ledgers: {}, tasks: [], alerts: [], notices: [] });
+  });
+
+  it("uses each event's own tax year, and notices a year without rules", () => {
+    const result = replay({
+      ...base,
+      today: "2027-02-01",
+      events: [{ id: "n", type: "paid", date: "2027-01-05", amount: 50 }],
+    });
+    expect(result.ledgers).toEqual({});
+    expect(result.notices.map((n) => n.code)).toEqual(["no_rules_for_year", "missing_due_rule"]);
+    expect(result.tasks.find((task) => task.id === "zz.invoice@n")?.due).toBeNull();
+    // 2026 schedules are all there; 2027 has no rules, so none of its own.
+    expect(result.tasks.filter((t) => t.task === "zz.declare").map((t) => t.key)).toEqual([
+      "2026-Q1",
+      "2026-Q2",
+      "2026-Q3",
+      "2026-Q4",
+    ]);
+  });
+
+  it("leaves out events it cannot read, with a notice each, and keeps going", () => {
+    const result = replay({
+      ...base,
+      events: [
+        { type: "gift", date: "2026-02-01" },
+        { type: "paid", date: "2026-02-30", amount: 5 },
+        { type: "paid", date: "2026-02-01" },
+        { type: "paid", date: "2026-02-01", amount: 5 },
+      ],
+    });
+    expect(result.notices.map((notice) => notice.message)).toEqual([
+      'event #0: "gift" is not an event type of this country',
+      'event #1: date "2026-02-30" is not an ISO date; it is left out',
+      "event #2: missing amount; it is left out",
+    ]);
+    expect(result.ledgers["income"]).toEqual({ "2026-Q1": 5 });
+    expect(result.tasks.find((t) => t.task === "zz.invoice")?.id).toBe("zz.invoice@#3");
+  });
+
+  it("turns an expression that fails into a notice, not a crash", () => {
+    const broken: EngineContent = {
+      ...content,
+      country: {},
+    };
+    const result = replay({ ...base, content: broken });
+    expect(result.notices).toContainEqual({
+      code: "evaluation_error",
+      message: "zz.invoice.due due: add_business_days: no public holidays recorded for 2026",
+    });
+    expect(result.tasks.find((task) => task.id === "zz.invoice@a")?.due).toBeNull();
+  });
+
+  it("refuses a today that is not a date", () => {
+    expect(() => replay({ ...base, today: "today" })).toThrow("today must be an ISO date");
+  });
+});
+
+describe("periodsOf", () => {
+  it("splits a year into months, quarters or itself", () => {
+    expect(periodsOf(2028, "month")[1]).toEqual({
+      key: "2028-02",
+      start: "2028-02-01",
+      end: "2028-02-29",
+    });
+    expect(periodsOf(2026, "quarter").map((p) => `${p.key} ${p.start}..${p.end}`)).toEqual([
+      "2026-Q1 2026-01-01..2026-03-31",
+      "2026-Q2 2026-04-01..2026-06-30",
+      "2026-Q3 2026-07-01..2026-09-30",
+      "2026-Q4 2026-10-01..2026-12-31",
+    ]);
+    expect(periodsOf(2026, "year")).toEqual([
+      { key: "2026", start: "2026-01-01", end: "2026-12-31" },
+    ]);
+  });
+});
