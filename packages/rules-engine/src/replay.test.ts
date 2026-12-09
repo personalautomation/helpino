@@ -219,9 +219,9 @@ describe("replay", () => {
       ],
     });
     expect(result.notices.map((notice) => notice.message)).toEqual([
-      expect.stringMatching(/^event #[0-9a-f]{8}: "gift" is not an event type of this country$/),
-      expect.stringMatching(/^event #[0-9a-f]{8}: missing amount; it is left out$/),
-      expect.stringMatching(/^event #[0-9a-f]{8}: date "2026-02-30" is not an ISO date; it is/),
+      expect.stringMatching(/^event "#[0-9a-f]{8}": "gift" is not an event type of this country$/),
+      expect.stringMatching(/^event "#[0-9a-f]{8}": missing amount; it is left out$/),
+      expect.stringMatching(/^event "#[0-9a-f]{8}": date "2026-02-30" is not an ISO date; it is/),
     ]);
     expect(result.ledgers["income"]).toEqual({ "2026-Q1": 5 });
     expect(result.tasks.find((t) => t.task === "zz.invoice")?.id).toMatch(
@@ -242,7 +242,7 @@ describe("replay", () => {
     expect(invoiceIds([late, { ...late }])).toEqual([alone, `${alone}~2`]);
   });
 
-  it("leaves out an event whose id is taken, not text, or looks like a generated key", () => {
+  it("leaves out an event whose id is taken or not text, and escapes the rest in task ids", () => {
     const result = replay({
       ...base,
       events: [
@@ -250,20 +250,35 @@ describe("replay", () => {
         { id: "x", type: "paid", date: "2026-02-01", amount: 1 },
         { id: "x", type: "paid", date: "2026-02-02", amount: 2 },
         { id: "#0", type: "paid", date: "2026-02-03", amount: 4 },
-        { id: "zz.income/2026-Q1", type: "paid", date: "2026-02-04", amount: 8 },
+        { id: "FR 2026/15", type: "paid", date: "2026-02-04", amount: 8 },
         { id: 7, type: "paid", date: "2026-02-05", amount: 16 } as unknown as LedgerEvent,
         { id: null, type: "paid", date: "2026-02-06", amount: 32 } as unknown as LedgerEvent,
+        { id: "", type: "paid", date: "2026-02-07", amount: 64 },
+        { id: "50%", type: "paid", date: "2026-02-08", amount: 128 },
       ],
     });
     expect(result.notices.map((notice) => notice.message)).toEqual([
-      'event x: "gift" is not an event type of this country',
+      'event "x": "gift" is not an event type of this country',
       'event "x": the id is used by another event; it is left out',
-      'event "#0": the id starts with # or holds a /; it is left out',
-      'event "zz.income/2026-Q1": the id starts with # or holds a /; it is left out',
       "event 7: the id is not text; it is left out",
     ]);
-    // A null id counts as none: that payment is kept, under a content key.
-    expect(result.ledgers["income"]).toEqual({ "2026-Q1": 33 });
+    // Ids with `#`, `/` or `%` count; a null or empty id counts as none, under a content key.
+    expect(result.ledgers["income"]).toEqual({ "2026-Q1": 237 });
+    const invoices = result.tasks.filter((t) => t.task === "zz.invoice").map((t) => t.id);
+    expect(invoices).toEqual(
+      expect.arrayContaining(["zz.invoice@x", "zz.invoice@%230", "zz.invoice@FR 2026%2F15"]),
+    );
+    expect(invoices).toContain("zz.invoice@50%25");
+    expect(invoices.filter((id) => /^zz\.invoice@#[0-9a-f]{8}$/.test(id))).toHaveLength(2);
+  });
+
+  it("hashes a null or empty id as no id, so the stored form never renames a task", () => {
+    const invoiceId = (event: LedgerEvent) =>
+      replay({ ...base, events: [event] }).tasks.find((t) => t.task === "zz.invoice")?.id;
+    const event = { type: "paid", date: "2026-02-06", amount: 32 };
+    const none = invoiceId(event);
+    expect(invoiceId({ ...event, id: null } as unknown as LedgerEvent)).toBe(none);
+    expect(invoiceId({ ...event, id: "" })).toBe(none);
   });
 
   it("turns an expression that fails into a notice, not a crash", () => {

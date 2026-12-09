@@ -44,7 +44,7 @@ export interface ReplayInput {
 
 export interface TaskInstance {
   /**
-   * `<task>@<event key>`, `<task>@<rule>/<period key>` or `<task>@<rule>/<alert>/<year>`:
+   * `<task>@<event key>` (an event id escaped: `%`, `/`, a leading `#`), `<task>@<rule>/<period key>` or `<task>@<rule>/<alert>/<year>`:
    * stable across replays, so two results can be compared.
    */
   id: string;
@@ -90,6 +90,8 @@ interface Applied {
   event: LedgerEvent;
   date: Ymd;
   key: string;
+  /** The key as it stands in a task id: an id escaped by `escapeId`, a content key as it is. */
+  ref: string;
 }
 
 export function replay({ content, profile, events, today }: ReplayInput): ReplayResult {
@@ -159,37 +161,40 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     .map((id) => content.tasks[id]?.task as TaskDef);
 
   // 1. Events in a total order: by date, then id, then content, so the input order never shows.
-  // An event without an id (or with a null one) is keyed by its content (`#<hash>`, `~2` for an
-  // identical second one), so adding another event never renames it. An id is text, used by
-  // one accepted event only, and never starts with `#` or holds a `/`, so an event's task
-  // never shares an id with a scheduled or an alert-created one (`<task>@<rule>/…`).
+  // An event without an id (or with a null or empty one) is keyed by its content (`#<hash>`,
+  // `~2` for an identical second one), so adding another event never renames it. An id is text
+  // and used by one accepted event only. In a task id it is escaped (`%`, `/`, a leading `#`),
+  // so an event's task never shares an id with a content-keyed, a scheduled or an
+  // alert-created one (`<task>@#…`, `<task>@<rule>/…`).
   const applied: Applied[] = [];
-  const keys = new Set<string>();
+  const ids = new Set<string>(); // ids of accepted events
+  const keys = new Set<string>(); // content keys of accepted events without an id
   const ordered = events.map((raw) => ({ raw, ...eventOrder(raw) }));
   ordered.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
   for (const { raw, content: fields } of ordered) {
-    const id: unknown = raw.id ?? undefined;
+    const id = idOf(raw);
     const bad =
       id === undefined
         ? undefined
-        : typeof id !== "string" || id === ""
+        : typeof id !== "string"
           ? "is not text"
-          : id.startsWith("#") || id.includes("/")
-            ? "starts with # or holds a /"
-            : keys.has(id)
-              ? "is used by another event"
-              : undefined;
+          : ids.has(id)
+            ? "is used by another event"
+            : undefined;
     if (bad !== undefined) {
       notice("invalid_event", `event ${JSON.stringify(id)}: the id ${bad}; it is left out`);
       continue;
     }
     let key = typeof id === "string" ? id : `#${hash(fields)}`;
-    for (let n = 2; keys.has(key); n++) key = `#${hash(fields)}~${n}`;
+    if (typeof id !== "string") {
+      for (let n = 2; keys.has(key); n++) key = `#${hash(fields)}~${n}`;
+    }
+    const label = JSON.stringify(key);
     const type = content.events[raw.type];
     if (!type) {
       notice(
         "unknown_event_type",
-        `event ${key}: "${raw.type}" is not an event type of this country`,
+        `event ${label}: "${raw.type}" is not an event type of this country`,
       );
       continue;
     }
@@ -207,14 +212,16 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
       const what = !date
         ? `date ${JSON.stringify(raw.date)} is not an ISO date`
         : `missing ${missing.join(", ")}`;
-      notice("invalid_event", `event ${key}: ${what}; it is left out`);
+      notice("invalid_event", `event ${label}: ${what}; it is left out`);
       continue;
     }
-    keys.add(key); // only an accepted event takes its key: a broken one never blocks another
-    applied.push({ event, date, key });
+    // Only an accepted event takes its id or key: a broken one never blocks another.
+    (typeof id === "string" ? ids : keys).add(key);
+    const ref = typeof id === "string" ? escapeId(id) : key;
+    applied.push({ event, date, key, ref });
   }
 
-  for (const { event, date, key } of applied) {
+  for (const { event, date, key, ref } of applied) {
     // 2. Ledgers, with the rules of the event's own tax year.
     const year = date.year;
     if (rulesOf(year).length === 0) {
@@ -227,7 +234,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
       const data = { event, profile, params };
       rule.on_event?.forEach((handler, index) => {
         if (handler.event !== event.type) return;
-        const where = `${rule.id} on_event[${index}] (event ${key})`;
+        const where = `${rule.id} on_event[${index}] (event ${JSON.stringify(key)})`;
         if (!holds(handler.when, data, `${where} when`)) return;
         for (const { update } of ledgerUpdates(handler)) {
           const period = run(update.key, data, `${where} ${update.ledger} key`);
@@ -248,10 +255,10 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     // 3. Tasks the event triggers.
     for (const task of taskList) {
       if (task.trigger?.event !== event.type) continue;
-      const where = `${task.id} (event ${key})`;
+      const where = `${task.id} (event ${JSON.stringify(key)})`;
       if (!holds(task.applies_when, { profile }, `${where} applies_when`)) continue;
       if (!holds(task.trigger.when, { event, profile }, `${where} trigger.when`)) continue;
-      tasks.push({ id: `${task.id}@${key}`, task: task.id, key, due: dueOf(task, event, year) });
+      tasks.push({ id: `${task.id}@${ref}`, task: task.id, key, due: dueOf(task, event, year) });
     }
   }
 
@@ -348,11 +355,29 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   return { ledgers: sortLedgers(ledgers), tasks, alerts, notices };
 }
 
+/** An event's id; a missing, null or empty one is none (`undefined`). */
+function idOf(event: LedgerEvent): unknown {
+  const id: unknown = event.id;
+  return id === null || id === "" ? undefined : id;
+}
+
+/**
+ * An event id as it stands in a task id: `%` and `/` escaped, and a leading `#`, so it never
+ * holds the `/` of a scheduled or alert key nor starts like a content key, and two ids never
+ * escape alike.
+ */
+function escapeId(id: string): string {
+  return id.replace(/[%/]/g, (c) => (c === "%" ? "%25" : "%2F")).replace(/^#/, "%23");
+}
+
 /** An event's place in the replay order (date, then id, those without one last, then content). */
 function eventOrder(event: LedgerEvent): { order: string; content: string } {
-  const content = JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
-  const id = typeof event.id === "string" ? `0${event.id}` : "1";
-  return { order: [String(event.date), id, content].join("\u0000"), content };
+  const id = idOf(event);
+  // A null or empty id is none: left out of the content, so it hashes as an event without one.
+  const entries = Object.entries(event).filter(([name]) => name !== "id" || id !== undefined);
+  const content = JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : 1)));
+  const order = typeof id === "string" ? `0${id}` : "1";
+  return { order: [String(event.date), order, content].join("\u0000"), content };
 }
 
 /** FNV-1a, 32 bits, as 8 hex digits: a short stable name for an event's content. */

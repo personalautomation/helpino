@@ -227,15 +227,16 @@ input) or storage.
 1. Events are sorted by date, then id (those without one last), then content, so the input order
    never shows, and get their event type's defaults
    (`category: services`, `has_invoice: false`). An unknown type, a bad date, a missing required
-   field, an id another accepted event already has, or an id that is not text, starts with `#` or
-   holds a `/` (so it can never match a generated key) leaves the event out with a notice. A
-   null id counts as none.
+   field, an id another accepted event already has, or an id that is not text leaves the event out
+   with a notice. A null or empty id counts as none.
 2. Each event is applied with the rules of **its own tax year** (the year of its date) whose
    `applies_when` holds for the profile; there is no fallback to another year's rules. Each matching
    `on_event` adds `add` to `ledgers[ledger][key]`, rounded to cents. A year without rules gives one
    `no_rules_for_year` notice; the event stays in the ledger and counts once that year's rules
    arrive.
-3. Task triggers create an instance per matching event, `<task>@<event id>` (or `@#<hash>` for an
+3. Task triggers create an instance per matching event, `<task>@<event id>` (the id with `%`,
+   `/` and a leading `#` escaped as `%25`, `%2F`, `%23`, so an invoice number like `FR 2026/15`
+   never matches a generated key; or `@#<hash>` for an
    event without an id: a hash of its content, `~2` for an identical second one, so adding other
    events never renames it), due from its deadline rule of the event's year (none → `null` and a
    `missing_due_rule` notice).
