@@ -132,6 +132,16 @@ describe("Helpino operations", () => {
     expect(ev({ round: [2.5] })).toBe(3);
     expect(roundTo(-2.5)).toBe(-3);
     expect(roundTo(0.1 + 0.2, 2)).toBe(0.3);
+    expect(ev({ round: [1234, -2] })).toBe(1200);
+    expect(ev({ round: [-1250, -2] })).toBe(-1300);
+    expect(roundTo(1e21, 2)).toBe(1e21);
+    expect(roundTo(Number.NaN, 2)).toBeNaN();
+  });
+
+  it("round refuses a value that is not a number instead of turning it into 0", () => {
+    expect(() => ev({ round: [{ "/": [1, 0] }, 2] })).toThrow(LogicError);
+    expect(() => ev({ round: ["abc"] })).toThrow(LogicError);
+    expect(() => ev({ round: [1.5, 0.5] })).toThrow(LogicError);
   });
 });
 
@@ -188,6 +198,17 @@ describe("checkLogic", () => {
       "ledger: the ledger name must be written out as text, not computed",
       "var: the path must be written out as text, not computed",
       "last_day_of_month_after_quarter works only in schedules, where there is a period",
+    ]);
+  });
+
+  it("names a period field that does not exist (a period has only key, start and end)", () => {
+    const inSchedule: CheckScope = { ...scope, roots: new Set(["profile", "params", "period"]) };
+    const read = (path: string) => checkLogic({ var: path }, inSchedule);
+    expect(read("period.key")).toEqual([]);
+    expect(read("period.start")).toEqual([]);
+    expect(read("period.end")).toEqual([]);
+    expect(read("period.quarter")).toEqual([
+      { path: ["var"], message: 'var "period.quarter": a period has only key, start and end' },
     ]);
   });
 });

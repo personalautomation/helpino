@@ -72,6 +72,14 @@ export function buildCountryBundle(country: CountryContent): Record<string, unkn
     const rule = data(loaded);
     if (rule) (rules[rule.tax_year] ??= {})[rule.id] = rule;
   }
+  // Alert texts by tax year, then locale: replay names an alert by rule id and alert id.
+  const ruleStrings: Record<string, Record<string, StringsFile>> = {};
+  for (const [year, locales] of country.ruleStrings) {
+    for (const [locale, loaded] of locales) {
+      const text = data(loaded);
+      if (text) (ruleStrings[year] ??= {})[locale] = withoutMeta(text);
+    }
+  }
 
   return {
     schema_version: countryFile?.schema_version,
@@ -80,6 +88,7 @@ export function buildCountryBundle(country: CountryContent): Record<string, unkn
     events,
     tasks,
     rules,
+    rule_strings: ruleStrings,
   };
 }
 

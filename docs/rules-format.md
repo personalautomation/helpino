@@ -102,9 +102,11 @@ schedules:                                # obligations that recur regardless of
   - task: pt.ss-monthly-payment
     every: month
     window: { from_day: 10, to_day: 20, month_offset: 1 }             # [VERIFY]
-    skip_when:                                                        # first 12 months exempt
-      "<": [{ "months_since": [{ "var": "profile.activity_start" }, { "var": "period.start" }] },
-            { "var": "params.first_year_exemption_months" }]
+    skip_when:                                  # first 12 months exempt; no start answered: none
+      and:
+        - { "var": "profile.activity_start" }
+        - "<": [{ "months_since": [{ "var": "profile.activity_start" }, { "var": "period.start" }] },
+                { "var": "params.first_year_exemption_months" }]
     prefill:                                                          # see the file for the formula
       estimated_amount: { "round": [ … , 2] }
 ```
@@ -112,8 +114,9 @@ schedules:                                # obligations that recur regardless of
 A schedule makes one task instance per period (`every`: month, quarter or year) of its tax year
 that has started by today, unless `skip_when` holds. Its due date is the last day of `window`
 (`from_day`–`to_day` of the month `month_offset` months after the period's last month, both
-returned) or the `due` expression; `prefill` is evaluated with the final ledgers. Schedule
-expressions read `period.key` (`2026-Q1`), `period.start` and `period.end` (ISO dates).
+returned) or the `due` expression — one of the two, never both; `prefill` is evaluated with the final ledgers. Schedule
+expressions read `period.key` (`2026-Q1`), `period.start` and `period.end` (ISO dates); any
+other `period.*` is a check error.
 
 ```yaml
 # content/pt/rules/2026/iva-art53.yaml
@@ -161,7 +164,9 @@ due:
 
 **Rule strings.** Alert texts live in `rules/<year>/strings/<lang>.yaml`, nested by the parts of
 the rule id: `pt: { iva-art53: { alerts: { approaching-threshold: { title, body } } } }`. English
-must give every alert a title and a body; translations are compared as for tasks.
+must give every alert a title and a body; translations are compared as for tasks. They travel in
+the country bundle as `rule_strings.<year>.<lang>`, so the app has the text of every alert replay
+returns.
 
 **Public holidays.** `add_business_days` reads the national holidays of each year it crosses from
 `country.yaml` (`public_holidays: { sources, dates: { "2026": [ISO dates] } }`); a year without
@@ -170,11 +175,13 @@ dates makes the expression fail, and so the fixtures that reach it.
 **What `content:check` enforces:** the rule schema; `id` starting with the country and used once
 per tax year (the same `id` in another year's folder is that year's version); `tax_year` matching
 the folder; every `params[*].source` declared in the rule's own `sources`; `on_event` naming an
-existing event and only its fields; every expression in rules and tasks (`applies_when`,
+existing event and only its fields; a task's `due.rule` naming a rule whose version in every tax
+year has a `due` expression; every expression in rules and tasks (`applies_when`,
 `on_event` `when`/`key`/`add`, schedule `due`/`skip_when`/`prefill`, alert `when`, `due`, task
 `trigger.when`, instruction variant `when`) checked by the engine — no unknown operation, the
 right number of arguments, only declared `params.*`, `event.*` only where an event is applied
-(`on_event`, triggers, deadline rules), `period.*` only in schedules, `ledger` naming a ledger some
+(`on_event`, triggers, deadline rules), `period.*` only in schedules and only its `key`,
+`start` and `end`, `ledger` naming a ledger some
 rule of the country writes, paths and ledger names written out rather than computed — each problem
 at its line; English alert texts; a fixture file next to every rule, and every fixture case
 replaying as it says (§7). `schedules[*].task` and `alerts[*].creates_task` naming a task that does
@@ -201,7 +208,7 @@ Helpino's own operations:
 | `ledger(name, key)` | A running total; `current_year`, `current_quarter`, `current_month` resolve against today; 0 when nothing was added |
 | `last_day_of_month_after_quarter()` | Deadline helper, schedules only: the last day of the month after the period (Q1 → 30 April) |
 | `add_business_days(date, n)` | Skips weekends and the country's public holidays |
-| `round(x[, digits])` | Rounds half away from zero, for money |
+| `round(x[, digits])` | Rounds half away from zero, for money; negative `digits` round to tens, hundreds; a value that is not a finite number (`1/0`) or fractional `digits` is an evaluation error, never 0 |
 
 Dates are ISO strings handled as calendar dates (no time zones); a date operation given `null` (a
 profile answer not given yet) returns `null`. Adding an operation requires code review and unit
@@ -213,7 +220,8 @@ tests (`packages/rules-engine`).
 is the country bundle `content:build` writes. The engine never reads the clock (`today` is an
 input) or storage.
 
-1. Events are sorted by date (input order breaks ties) and get their event type's defaults
+1. Events are sorted by date, then id (those without one last), then content, so the input order
+   never shows, and get their event type's defaults
    (`category: services`, `has_invoice: false`). An unknown type, a bad date or a missing required
    field leaves the event out with a notice.
 2. Each event is applied with the rules of **its own tax year** (the year of its date) whose
@@ -222,9 +230,10 @@ input) or storage.
    `no_rules_for_year` notice; the event stays in the ledger and counts once that year's rules
    arrive.
 3. Task triggers create an instance per matching event, `<task>@<event id>` (or `@#<index>` for an
-   event without an id), due from its deadline rule of the event's year (none → `null` and a
+   event without an id: its position in the order of step 1), due from its deadline rule of the event's year (none → `null` and a
    `missing_due_rule` notice).
-4. Schedules of every tax year up to today's make their instances, `<task>@<period key>` (§3).
+4. Schedules of every tax year up to today's make their instances, `<task>@<rule>/<period key>` (§3): two rules
+   scheduling one task never share an id.
 5. Alerts of today's tax year; a created task is `<task>@<rule>/<alert>/<year>`.
 6. Tasks are sorted by due date (undated last), then id: the same input gives the same output,
    whatever order the events come in.
@@ -248,7 +257,8 @@ All of this happens on the device. Nothing leaves it unless the user turns on sy
 
 ## 7. Testing
 
-Every rule file ships with fixture tests, `<rule>.test.yaml` next to it. `pnpm content:check`
+Every rule file ships with fixture tests, `<rule>.test.yaml` next to it (rule and fixture files
+end in `.yaml`; a `.yml` file under `rules/` is an error). `pnpm content:check`
 replays each case with the country's whole content (all rules, tasks and events) and reports every
 difference as an error naming the file, the case, the path, the expected and the actual value; a
 rule without a fixture file, or a fixture file without a rule, is an error too.

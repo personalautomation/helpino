@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkContent, MAX_MEDIA_BYTES } from "./check.ts";
@@ -673,6 +673,27 @@ describe("rules, their expressions and their fixtures (#5)", () => {
     expectOneError(checkContent(root), "fixture file without a rule");
   });
 
+  it("rule and fixture files saved as .yml are reported, not loaded", () => {
+    const root = fixtureCopy();
+    for (const file of [RULE, FIXTURE]) {
+      renameSync(join(root, file), join(root, file.replace(/\.yaml$/, ".yml")));
+    }
+    const errors = errorsOf(checkContent(root));
+    expect(errors, errors.join("\n")).toEqual([
+      expect.stringMatching(/ss-independent\.test\.yml: rule and fixture files end in \.yaml/),
+      expect.stringMatching(/ss-independent\.yml: rule and fixture files end in \.yaml/),
+    ]);
+  });
+
+  it("a schedule with both a window and a due expression", () => {
+    const result = checkWith({
+      file: RULE,
+      from: "every: quarter\n",
+      to: "every: quarter\n    window: { from_day: 10, to_day: 20 }\n",
+    });
+    expectOneError(result, `${RULE}:`, "schedules[0]: window and due cannot be used together");
+  });
+
   it("an empty fixture file", () => {
     const result = checkWith({ file: FIXTURE, from: /^[\s\S]*$/, to: "[]\n" });
     expectOneError(result, FIXTURE, "must NOT have fewer than 1 items");
@@ -790,6 +811,27 @@ describe("rules, their expressions and their fixtures (#5)", () => {
       from: "rule: zz.sample-task.due",
       to: "rule: zz.ss-independent",
     });
-    expectOneError(result, 'due.rule "zz.ss-independent" is not a deadline rule');
+    expectOneError(result, 'due.rule "zz.ss-independent" is not a deadline rule in 2026');
+  });
+
+  it("every tax year's version of a deadline rule must have a due expression", () => {
+    const root = fixtureCopy();
+    const rule = readFileSync(join(root, RULE), "utf8");
+    mkdirSync(join(root, "content/zz/rules/2027"));
+    writeFileSync(
+      join(root, "content/zz/rules/2027/ss-independent.yaml"),
+      rule.replace("tax_year: 2026", "tax_year: 2027"),
+    );
+    writeFileSync(join(root, RULE), `${rule}due: { "var": "event.date" }\n`);
+    const task = join(root, TASK, "task.yaml");
+    writeFileSync(
+      task,
+      readFileSync(task, "utf8").replace("rule: zz.sample-task.due", "rule: zz.ss-independent"),
+    );
+    expect(errorsOf(checkContent(root))).toContainEqual(
+      expect.stringContaining(
+        'due.rule "zz.ss-independent" is not a deadline rule in 2027: content/zz/rules/2027/ss-independent.yaml has no due expression',
+      ),
+    );
   });
 });

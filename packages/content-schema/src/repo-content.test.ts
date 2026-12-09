@@ -49,7 +49,7 @@ describe("the repository's content", () => {
     }
   });
 
-  it("builds into a bundle with the fatura-recibo task, its English texts, the glossary and the event (AC6)", () => {
+  it("builds into a bundle with the fatura-recibo task, its English texts, the glossary, the event and the alert texts (AC6)", () => {
     const bundle = buildCountryBundle(pt()) as {
       tasks: Record<
         string,
@@ -57,6 +57,7 @@ describe("the repository's content", () => {
       >;
       glossary: { terms: object; explanations: { en: object } };
       events: Record<string, unknown>;
+      rule_strings: Record<string, Record<string, { pt: Record<string, { alerts: object }> }>>;
     };
     const task = bundle.tasks["pt.fatura-recibo"];
     expect(task?.instruction.steps.map((step) => step.id)).toContain("open-portal");
@@ -64,6 +65,10 @@ describe("the repository's content", () => {
     expect(Object.keys(bundle.glossary.terms)).toContain("fatura-recibo");
     expect(Object.keys(bundle.glossary.explanations.en)).toContain("fatura-recibo");
     expect(bundle.events).toHaveProperty("payment_received");
+    expect(bundle.rule_strings["2026"]?.["en"]?.pt["iva-art53"]?.alerts).toHaveProperty(
+      "threshold-passed",
+      { title: expect.any(String), body: expect.any(String) },
+    );
   });
 
   it("has an unverified English fatura-recibo draft with Portuguese labels and checkpoints (AC7)", () => {

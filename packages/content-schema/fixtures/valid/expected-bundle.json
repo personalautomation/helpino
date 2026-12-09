@@ -76,6 +76,7 @@
       }
     }
   },
+  "rule_strings": {},
   "rules": {
     "2026": {
       "zz.ss-independent": {

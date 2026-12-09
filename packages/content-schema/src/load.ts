@@ -159,8 +159,12 @@ export function loadContent(root: string, findings: Findings): Content {
               const strings = new Map<string, Loaded<StringsFile>>();
               loadStrings(file, strings);
               country.ruleStrings.set(year, strings);
-            } else if (YAML.test(entry) && !isDir(file)) country.rules.push(load(file, "rule"));
-            else unknown(file);
+            } else if (entry.endsWith(".yaml") && !isDir(file)) {
+              country.rules.push(load(file, "rule"));
+            } else if (YAML.test(entry) && !isDir(file)) {
+              // Only `.yaml`: a fixture file is found by its rule's name (`<rule>.test.yaml`).
+              findings.error("rule and fixture files end in .yaml, not .yml", { file: rel(file) });
+            } else unknown(file);
           }
         }
       } else unknown(path);

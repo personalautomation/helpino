@@ -22,6 +22,9 @@ export interface Problem {
   message: string;
 }
 
+/** What `period.*` holds in a schedule (logic.ts PeriodInfo). */
+const PERIOD_FIELDS: ReadonlySet<string> = new Set(["key", "start", "end"]);
+
 const ROOT_PLACES: Record<Root, string> = {
   profile: "everywhere",
   params: "in rules",
@@ -76,6 +79,8 @@ export function checkLogic(expression: JsonLogic, scope: CheckScope): Problem[] 
       report(at, `var "${path}": ${root}.* is available only ${ROOT_PLACES[root]}`);
     } else if (root === "params" && !scope.params?.has(name ?? "")) {
       report(at, `var "${path}": the rule declares no param "${name ?? ""}"`);
+    } else if (root === "period" && !PERIOD_FIELDS.has(path.slice("period.".length))) {
+      report(at, `var "${path}": a period has only key, start and end`);
     }
   };
 

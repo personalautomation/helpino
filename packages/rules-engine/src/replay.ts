@@ -43,10 +43,16 @@ export interface ReplayInput {
 }
 
 export interface TaskInstance {
-  /** `<task>@<key>`: stable across replays, so two results can be compared. */
+  /**
+   * `<task>@<event key>`, `<task>@<rule>/<period key>` or `<task>@<rule>/<alert>/<year>`:
+   * stable across replays, so two results can be compared.
+   */
   id: string;
   task: string;
-  /** The event id (or `#<index>` in the input), the period key, or `<rule>/<alert>/<year>`. */
+  /**
+   * The event id (or `#<index>` in the events' replay order, for one without an id), the
+   * period key, or `<rule>/<alert>/<year>`.
+   */
   key: string;
   due: string | null;
   window?: { from: string; to: string };
@@ -152,9 +158,10 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     .sort()
     .map((id) => content.tasks[id]?.task as TaskDef);
 
-  // 1. Events, by date; input order breaks ties.
+  // 1. Events in a total order: by date, then id, then content. So the input order never
+  // shows, not even in the `#<index>` key of an event without an id.
   const applied: Applied[] = [];
-  events.forEach((raw, index) => {
+  [...events].sort(compareEvents).forEach((raw, index) => {
     const key = raw.id ?? `#${index}`;
     const type = content.events[raw.type];
     if (!type) {
@@ -183,7 +190,6 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     }
     applied.push({ event, date, key });
   });
-  applied.sort((a, b) => (a.event.date < b.event.date ? -1 : a.event.date > b.event.date ? 1 : 0));
 
   for (const { event, date, key } of applied) {
     // 2. Ledgers, with the rules of the event's own tax year.
@@ -268,7 +274,7 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
     where: string,
   ): TaskInstance {
     const instance: TaskInstance = {
-      id: `${schedule.task}@${period.key}`,
+      id: `${schedule.task}@${rule}/${period.key}`,
       task: schedule.task,
       key: period.key,
       due: null,
@@ -317,6 +323,18 @@ export function replay({ content, profile, events, today }: ReplayInput): Replay
   // 6. A stable order: tasks by due date (undated last), then id.
   tasks.sort((a, b) => compareDue(a.due, b.due) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { ledgers: sortLedgers(ledgers), tasks, alerts, notices };
+}
+
+/** Events by date, then id (those without one last), then content. */
+function compareEvents(a: LedgerEvent, b: LedgerEvent): number {
+  const [x, y] = [eventOrder(a), eventOrder(b)];
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+function eventOrder(event: LedgerEvent): string {
+  const id = event.id === undefined ? "1" : `0${event.id}`;
+  const content = JSON.stringify(Object.entries(event).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return [String(event.date), id, content].join("\u0000");
 }
 
 function compareDue(a: string | null, b: string | null): number {

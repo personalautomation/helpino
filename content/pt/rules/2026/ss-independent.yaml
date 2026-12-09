@@ -48,10 +48,14 @@ schedules:
   - task: pt.ss-monthly-payment
     every: month
     window: { from_day: 10, to_day: 20, month_offset: 1 }
-    skip_when: # the first 12 months of activity are exempt; also every month before it began
-      "<":
-        - { "months_since": [{ "var": "profile.activity_start" }, { "var": "period.start" }] }
-        - { "var": "params.first_year_exemption_months" }
+    # The first 12 months of activity are exempt; also every month before it began. With no
+    # activity_start answered, nothing is skipped, as for the quarterly declaration above.
+    skip_when:
+      and:
+        - { "var": "profile.activity_start" }
+        - "<":
+            - { "months_since": [{ "var": "profile.activity_start" }, { "var": "period.start" }] }
+            - { "var": "params.first_year_exemption_months" }
     prefill:
       # rate × a third of the relevant income of the quarter last declared,
       # never below the minimum. The declaration of January sets the base for

@@ -66,11 +66,18 @@ export function truthy(value: unknown): boolean {
 
 const num = (value: unknown): number => Number(value);
 
-/** Rounds half away from zero at `digits` decimals, without binary drift (1.005 → 1.01). */
+/**
+ * Rounds half away from zero at `digits` decimals, without binary drift
+ * (1.005 → 1.01); negative digits round to tens, hundreds (1234, -2 → 1200).
+ * NaN and Infinity come back as they are, never as 0.
+ */
 export function roundTo(value: number, digits = 0): number {
+  if (!Number.isFinite(value)) return value;
   const sign = value < 0 ? -1 : 1;
   const shifted = Number(`${Math.abs(value)}e${digits}`);
-  return sign * Number(`${Math.round(shifted)}e-${digits}`) || 0;
+  const rounded = Number(`${Math.round(shifted)}e${-digits}`);
+  // A value already in exponent form (1e+21) cannot take the shift: it has no decimals anyway.
+  return Number.isNaN(rounded) ? value : sign * rounded || 0;
 }
 
 /** An ISO date argument; null passes through (a profile answer not given yet). */
@@ -265,7 +272,15 @@ export const OPERATIONS: Readonly<Record<string, Operation>> = Object.freeze({
   round: {
     min: 1,
     max: 2,
-    run: ([value, digits = 0]) => roundTo(num(value), Math.trunc(num(digits))),
+    run: ([value, digits = 0]) => {
+      const x = num(value);
+      const places = num(digits);
+      if (!Number.isFinite(x)) throw new LogicError(`round: ${String(value)} is not a number`);
+      if (!Number.isInteger(places)) {
+        throw new LogicError(`round: digits must be a whole number (got ${String(digits)})`);
+      }
+      return roundTo(x, places);
+    },
   },
 });
 

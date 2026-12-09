@@ -106,3 +106,19 @@
     tasks:
       pt.ss-quarterly-declaration: []
       pt.ss-monthly-payment: []
+
+- name: with no activity start answered, neither schedule skips anything
+  today: 2026-05-15
+  profile: { independent_activity: true }
+  events: []
+  expect:
+    tasks:
+      pt.ss-quarterly-declaration:
+        - { key: 2026-Q1, due: 2026-04-30, prefill: { income_services: 0 } }
+        - { key: 2026-Q2, due: 2026-07-31, prefill: { income_services: 0 } }
+      pt.ss-monthly-payment:
+        - { key: 2026-01, due: 2026-02-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-02, due: 2026-03-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-03, due: 2026-04-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-04, due: 2026-05-20, prefill: { estimated_amount: 20 } }
+        - { key: 2026-05, due: 2026-06-20, prefill: { estimated_amount: 20 } }

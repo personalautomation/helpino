@@ -46,6 +46,7 @@
     "schedules": {
       "type": "array",
       "items": {
+        "description": "An instance per period, due on the last day of `window` or on the date of the `due` expression: one of the two, not both.",
         "type": "object",
         "additionalProperties": false,
         "required": ["task", "every"],
@@ -68,7 +69,8 @@
             "additionalProperties": { "$ref": "defs.json#/$defs/jsonLogic" }
           },
           "skip_when": { "$ref": "defs.json#/$defs/jsonLogic" }
-        }
+        },
+        "not": { "required": ["window", "due"] }
       }
     },
     "alerts": {

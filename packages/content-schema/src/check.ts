@@ -94,8 +94,6 @@ const PHONE_PREFIX = new RegExp(
 /** Screenshots above this size are refused: the PWA works offline on cheap phones. */
 export const MAX_MEDIA_BYTES = 500 * 1024;
 
-const YAML_EXTENSION = /\.ya?ml$/;
-
 /** The tax year of a file under `rules/<year>/`. */
 const ruleYearOf = (path: string): string | undefined => /\/rules\/(\d{4})\//.exec(path)?.[1];
 
@@ -405,12 +403,12 @@ class CountryChecker {
         at(taskFile, ["due", "rule"]),
       );
     } else if (data.due) {
-      const rule = this.country.rules.find(
-        (entry) => entry.valid && entry.file.data.id === data.due?.rule,
-      );
-      if (rule && rule.file.data.due === undefined) {
+      // Replay reads the version of the event's tax year, so every year's version needs `due`.
+      for (const rule of this.country.rules) {
+        if (!rule.valid || rule.file.data.id !== data.due.rule) continue;
+        if (rule.file.data.due !== undefined) continue;
         findings.error(
-          `due.rule "${data.due.rule}" is not a deadline rule: it has no due expression`,
+          `due.rule "${data.due.rule}" is not a deadline rule in ${rule.file.data.tax_year}: ${rule.file.path} has no due expression`,
           at(taskFile, ["due", "rule"]),
         );
       }
@@ -906,7 +904,7 @@ class CountryChecker {
     const tests = new Set(country.ruleTests.map((test) => test.file.path));
     const rules = new Set(country.rules.map((rule) => rule.file.path));
     for (const rule of country.rules) {
-      const expected = rule.file.path.replace(YAML_EXTENSION, ".test.yaml");
+      const expected = rule.file.path.replace(/\.yaml$/, ".test.yaml");
       if (!tests.has(expected)) {
         findings.error(
           `the rule has no fixture tests: add ${expected.split("/").at(-1) ?? expected} next to it (docs/rules-format.md §6)`,

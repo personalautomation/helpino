@@ -121,7 +121,7 @@ describe("replay", () => {
     const tasks = replay(base).tasks.filter((task) => task.rule === "zz.income");
     expect(tasks.filter((task) => task.task === "zz.declare")).toEqual([
       {
-        id: "zz.declare@2026-Q1",
+        id: "zz.declare@zz.income/2026-Q1",
         task: "zz.declare",
         key: "2026-Q1",
         due: "2026-04-30",
@@ -129,7 +129,7 @@ describe("replay", () => {
         rule: "zz.income",
       },
       {
-        id: "zz.declare@2026-Q2",
+        id: "zz.declare@zz.income/2026-Q2",
         task: "zz.declare",
         key: "2026-Q2",
         due: "2026-07-31",
@@ -142,7 +142,7 @@ describe("replay", () => {
     const later = replay({ ...base, today: "2026-07-02" }).tasks.filter((t) => t.task === "zz.pay");
     expect(later).toEqual([
       {
-        id: "zz.pay@2026-06",
+        id: "zz.pay@zz.income/2026-06",
         task: "zz.pay",
         key: "2026-06",
         due: "2026-07-20",
@@ -175,6 +175,14 @@ describe("replay", () => {
     const shuffled = [events[3], events[1], events[4], events[0], events[2]] as LedgerEvent[];
     expect(JSON.stringify(replay({ ...base, events: shuffled }))).toBe(expected);
     expect(JSON.stringify(replay({ ...base, events: [...events].reverse() }))).toBe(expected);
+    // Events without an id too: their `#<index>` key follows the replay order, not the input's.
+    const idless = events.map((event) => {
+      const copy: LedgerEvent = { ...event };
+      delete copy.id;
+      return copy;
+    });
+    const once = JSON.stringify(replay({ ...base, events: idless }));
+    expect(JSON.stringify(replay({ ...base, events: [...idless].reverse() }))).toBe(once);
   });
 
   it("does nothing for a profile the rules do not apply to", () => {
@@ -211,12 +219,12 @@ describe("replay", () => {
       ],
     });
     expect(result.notices.map((notice) => notice.message)).toEqual([
-      'event #0: "gift" is not an event type of this country',
-      'event #1: date "2026-02-30" is not an ISO date; it is left out',
+      'event #1: "gift" is not an event type of this country',
       "event #2: missing amount; it is left out",
+      'event #3: date "2026-02-30" is not an ISO date; it is left out',
     ]);
     expect(result.ledgers["income"]).toEqual({ "2026-Q1": 5 });
-    expect(result.tasks.find((t) => t.task === "zz.invoice")?.id).toBe("zz.invoice@#3");
+    expect(result.tasks.find((t) => t.task === "zz.invoice")?.id).toBe("zz.invoice@#0");
   });
 
   it("turns an expression that fails into a notice, not a crash", () => {
