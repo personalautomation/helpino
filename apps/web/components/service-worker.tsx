@@ -34,8 +34,8 @@ export function ServiceWorker() {
       registration?.active?.postMessage({ noteStartLocale: startInputs() });
     };
     // Tells the worker active now, not one found earlier (a deploy while the tab stays open
-    // replaces it), and never waits for one: with no worker, one that failed to install, or
-    // service workers refused, nothing is sent and nothing is left pending.
+    // replaces it), and never waits for one: only with no active worker at all (none
+    // registered yet, or service workers refused) is nothing sent; nothing is left pending.
     const note = () =>
       void navigator.serviceWorker
         .getRegistration()
@@ -48,7 +48,8 @@ export function ServiceWorker() {
       .catch(() => {})
       .then(note);
     // A worker that takes the page over (the first one, or a new build's) is told at once.
-    // After a deploy the old one may have been told just before: one extra ask, once.
+    // After a deploy the old one may have been told just before and ask once more; its
+    // answer is dropped if the new one has taken over by then (public/sw.js).
     navigator.serviceWorker.addEventListener("controllerchange", note);
     window.addEventListener("pageshow", note);
     document.addEventListener("visibilitychange", note);

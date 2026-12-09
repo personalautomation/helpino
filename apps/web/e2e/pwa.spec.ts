@@ -64,15 +64,13 @@ const pageRegistered = async (page: Page) => {
 };
 
 /** Asks the active worker to note where `/` goes, as a shown page does; returns the inputs. */
-const askWorker = async (page: Page) => {
-  await pageMessagesSent(page);
-  return page.evaluate(async () => {
+const askWorker = async (page: Page) =>
+  page.evaluate(async () => {
     // No cookie in the test that uses it.
     const inputs = `|${navigator.languages.join(",")}`;
     (await navigator.serviceWorker.ready).active?.postMessage({ noteStartLocale: inputs });
     return inputs;
   });
-};
 
 const cacheNames = (page: Page) => page.evaluate(async () => (await caches.keys()).sort());
 
