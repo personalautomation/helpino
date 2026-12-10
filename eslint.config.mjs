@@ -1,4 +1,6 @@
-import { defineConfig, globalIgnores } from "eslint/config";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "eslint/config";
+import { includeIgnoreFile } from "@eslint/compat";
 import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -25,7 +27,7 @@ export default defineConfig([
     files: [WEB],
     settings: { next: { rootDir: "apps/web" } },
     // Leaving keys out of a copy (`const { a: _, ...rest } = x`) is not an unused variable.
-    rules: { "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }] },
+    rules: { "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }] },
   },
   {
     // Playwright hands fixtures to tests through a callback named `use`, which
@@ -33,14 +35,7 @@ export default defineConfig([
     files: ["apps/web/e2e/**"],
     rules: { "react-hooks/rules-of-hooks": "off" },
   },
-  globalIgnores([
-    "**/node_modules/**",
-    "**/.next/**",
-    "**/out/**",
-    "**/build/**",
-    "**/next-env.d.ts",
-    "**/playwright-report/**",
-    "**/test-results/**",
-    ".sclaude/local/**",
-  ]),
+  // ESLint does not read .gitignore itself; without this, generated files left by a
+  // local `vercel build` or coverage run would be linted.
+  includeIgnoreFile(fileURLToPath(new URL(".gitignore", import.meta.url))),
 ]);
