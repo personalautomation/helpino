@@ -17,7 +17,7 @@ updates:
     # 7.1 as `@typescript/native`) becomes the default:
     # https://github.com/typescript-eslint/typescript-eslint/issues/10940.
     # Point the packages' `typecheck` scripts back at plain `tsc` before dropping
-    # the alias. No pull request for a new 7.x of the alias: update it by hand.
+    # the alias. If no pull request comes for a new 7.x of it, update it by hand.
     ignore:
       - dependency-name: typescript
         versions: ["7.x"]
