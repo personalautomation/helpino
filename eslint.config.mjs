@@ -1,6 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "eslint/config";
-import { includeIgnoreFile } from "@eslint/compat";
+import { defineConfig, includeIgnoreFile } from "eslint/config";
 import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -35,7 +34,7 @@ export default defineConfig([
     files: ["apps/web/e2e/**"],
     rules: { "react-hooks/rules-of-hooks": "off" },
   },
-  // ESLint does not read .gitignore itself; without this, generated files left by a
-  // local `vercel build` or coverage run would be linted.
+  // ESLint reads no .gitignore itself, so it takes the root one (only that one: keep
+  // ignore rules there); else output of a local `vercel build` would be linted.
   includeIgnoreFile(fileURLToPath(new URL(".gitignore", import.meta.url))),
 ]);
