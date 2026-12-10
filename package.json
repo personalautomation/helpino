@@ -9,7 +9,7 @@
   "scripts": {
     "build": "pnpm --filter @helpino/web build",
     "dev": "pnpm --filter @helpino/web dev",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r --parallel typecheck",
