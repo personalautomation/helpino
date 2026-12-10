@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig, includeIgnoreFile } from "eslint/config";
 import js from "@eslint/js";
 import globals from "globals";
@@ -36,5 +35,5 @@ export default defineConfig([
   },
   // ESLint reads no .gitignore itself, so it takes the root one (only that one: keep
   // ignore rules there); else output of a local `vercel build` would be linted.
-  includeIgnoreFile(fileURLToPath(new URL(".gitignore", import.meta.url))),
+  includeIgnoreFile(`${import.meta.dirname}/.gitignore`),
 ]);
