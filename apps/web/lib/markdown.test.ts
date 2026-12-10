@@ -37,7 +37,9 @@ describe("renderStepMarkdown", () => {
   });
 
   it("drops {ui_label} on a step without a portal label, as the page does", () => {
-    const { labelPt: _, label: __, ...unlabelled } = guide.steps[0]!;
+    const unlabelled = { ...guide.steps[0]! };
+    delete unlabelled.labelPt;
+    delete unlabelled.label;
     const text = renderStepMarkdown(
       { ...guide, steps: [unlabelled, ...guide.steps.slice(1)] },
       "open-portal",

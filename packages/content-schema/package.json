@@ -8,7 +8,7 @@
     "./pipeline": "./src/pipeline.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "node ../../node_modules/@typescript/native/bin/tsc --noEmit"
   },
   "dependencies": {
     "@helpino/rules-engine": "workspace:*",

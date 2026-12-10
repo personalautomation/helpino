@@ -5,7 +5,9 @@ import tseslint from "typescript-eslint";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-const WEB = "apps/web/**";
+// Name the extensions: a pattern ending in `/**` does not make ESLint lint a file,
+// so with "apps/web/**" alone none of the app's TypeScript was linted at all.
+const WEB = "apps/web/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}";
 
 export default defineConfig([
   // Packages: plain TypeScript, no React or Next rules.
