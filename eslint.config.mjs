@@ -5,8 +5,7 @@ import tseslint from "typescript-eslint";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
-// Name the extensions: a pattern ending in `/**` does not make ESLint lint a file,
-// so with "apps/web/**" alone none of the app's TypeScript was linted at all.
+// Name the extensions: ESLint lints no file matched only by a pattern ending in `/**`.
 const WEB = "apps/web/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}";
 
 export default defineConfig([
@@ -25,6 +24,8 @@ export default defineConfig([
   {
     files: [WEB],
     settings: { next: { rootDir: "apps/web" } },
+    // Leaving keys out of a copy (`const { a: _, ...rest } = x`) is not an unused variable.
+    rules: { "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }] },
   },
   {
     // Playwright hands fixtures to tests through a callback named `use`, which

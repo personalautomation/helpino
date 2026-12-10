@@ -34,10 +34,8 @@ jobs:
         run: pnpm format:check
       - name: Lint
         run: pnpm lint
-      # Types are checked twice, by two compilers: here by TypeScript 7 (the
-      # `@typescript/native` alias each package's script calls by path), and in
-      # Build by `next build` with the `typescript` package, still 6. Plain
-      # `tsc` may run either: both declare that bin.
+      # TypeScript 7 here (`@typescript/native`, called by path: plain `tsc` may
+      # be either version); `next build` checks again with `typescript`, still 6.
       - name: Typecheck
         run: pnpm typecheck
       - name: Content

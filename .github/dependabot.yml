@@ -10,18 +10,14 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # `typescript` stays on 6: TypeScript 7's package has no JavaScript API, and
-    # typescript-eslint's parser loads it for every file it lints, so lint fails
-    # with "typescript-eslint does not support TS 7.0". Types are checked by
-    # TypeScript 7 all the same, installed beside it as `@typescript/native`
-    # (an npm alias) and called by path in each package's `typecheck` script.
-    # Lift when typescript-eslint's peer range for `typescript` takes 7, or when
-    # its tsgo backend (opt-in from 8.75, needs TypeScript 7.1 as
-    # `@typescript/native`) becomes its default and `typescript` can go:
+    # `typescript` stays on 6: TypeScript 7 has no JavaScript API, which
+    # typescript-eslint's parser needs. TypeScript 7 checks types all the same,
+    # as the `@typescript/native` alias (see checks.yml). Lift when
+    # typescript-eslint takes 7, or its tsgo backend (opt-in from 8.75, needs
+    # 7.1 as `@typescript/native`) becomes the default:
     # https://github.com/typescript-eslint/typescript-eslint/issues/10940.
-    # Lifting it, point the `typecheck` scripts back at plain `tsc` before
-    # dropping the alias, or they fail on a path that is gone.
-    # If no pull request comes for a new 7.x of the alias, update it by hand.
+    # Point the packages' `typecheck` scripts back at plain `tsc` before dropping
+    # the alias. No pull request for a new 7.x of the alias: update it by hand.
     ignore:
       - dependency-name: typescript
         versions: ["7.x"]
